@@ -169,6 +169,24 @@ resources/
 
 ---
 
+## 🗺️ Project Concept Map
+
+A generated **knowledge graph + one-page architecture map** lives in [`docs/PROJECT_MAP.md`](docs/PROJECT_MAP.md).
+It is built with [graphify](https://github.com/Graphify-Labs/graphify) in code-only mode (local AST, no API cost):
+
+- `docs/PROJECT_MAP.md` — layers, domain model, flows, panels, AJAX endpoints, token-saving queries
+- `graphify-out/graph.html` — interactive graph (1,323 nodes · 2,767 edges · 118 communities)
+- `graphify-out/ARCHITECTURE.html` — call-flow diagrams
+- `graphify-out/GRAPH_REPORT.md` — hubs and suggested questions
+
+```bash
+graphify query "how does delivery assignment work" --budget 1200
+graphify explain Order
+graphify update .        # refresh after code changes (free)
+```
+
+---
+
 ## 🚀 Getting Started
 
 ### Requirements

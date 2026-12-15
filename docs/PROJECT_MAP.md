@@ -1,0 +1,191 @@
+# 🗺️ Souq Gaza — Project Concept Map
+
+> A one-page mental model of the codebase, generated with **graphify** (local AST extraction, no API keys) and kept in sync with the repository.
+> **Use this file before reading source files** — it is the cheapest way to orient an agent (or a new developer) in this project.
+
+- **Graph stats:** 1,323 nodes · 2,767 edges · 118 communities · 99% EXTRACTED
+- **God nodes:** `Order` (108 edges) → `User` (71) → `VendorProfile` (44) → `DeliveryProfile` (42) → `Product` (37)
+- **Generated artifacts:** `graphify-out/` (local, git-ignored)
+  - `graph.html` — interactive graph (search, communities, drag)
+  - `ARCHITECTURE.html` — 16 Mermaid call-flow diagrams
+  - `GRAPH_TREE.html` — collapsible file/symbol tree
+  - `GRAPH_REPORT.md` — hubs, communities, suggested questions
+  - `graph.json` — persistent graph for queries (`graphify query`)
+
+---
+
+## 1. What the system is
+
+Multi-vendor marketplace (Gaza) built with **Laravel 12 + Filament 4 + Livewire 3 + Tailwind 4 + MySQL**.
+Arabic RTL, mobile-first. One cart is split into **one order/invoice per vendor**; delivery is priced by
+the *(customer zone, vendor zone)* pair; payment is a simulated **Jawwal Pay** OTP flow.
+
+```
+Customer ──► Storefront (Blade + AJAX)
+                │  cart → checkout (zone + fee) → Jawwal Pay → orders/tracking
+                ▼
+         Order per vendor ──► Vendor panel (prepare) ──► Delivery assignment ──► Driver panel
+                │                     │                        │                      │
+                └─────────────── notifications (DB) ◄──────────┴──────────────────────┘
+```
+
+---
+
+## 2. Layers (where to look)
+
+| Layer | Path | Responsibility |
+|---|---|---|
+| **HTTP / storefront** | `app/Http/Controllers` | Cart, Checkout, Payment, Orders, Stores, Favorites, StoreEngagement, Profile, Auth |
+| **Domain services** | `app/Services` | `CartService`, `CheckoutService`, `DeliveryFeeCalculator`, `DeliveryAssignment` |
+| **Models (god nodes)** | `app/Models` | `Order`, `User`, `VendorProfile`, `DeliveryProfile`, `Product`, `Cart`, `DeliveryCompany`, `DeliveryZone`, `StoreRating`, `SiteSetting` |
+| **Admin panel** | `app/Filament/Resources` | Users, Vendors, Categories, Products, Orders, Delivery companies, Drivers, Site settings |
+| **Vendor panel** | `app/Filament/Vendor` | Store orders + “تم تجهيز الطلب” action |
+| **Delivery panel** | `app/Filament/Delivery` | Assigned orders, start/deliver |
+| **Company panel** | `app/Filament/Company` | Company orders, assign driver |
+| **Notifications** | `app/Notifications` | `NewOrderNotification`, `OrderAssignedToCompany`, `OrderAssignedToDriver`, `OrderStatusChanged` |
+| **Support** | `app/Support` | `Money`, `RoleHome`, `Slug`, `DeliveryProfileSync` |
+| **Views** | `resources/views` | `layouts/app`, `home`, `cart`, `checkout`, `orders/{index,invoice,tracking}`, `stores`, `favorites`, `profile`, `payment`, `partials/product-card` |
+| **Design system** | `resources/css/marketplace.css` | Figma-derived tokens, responsive rules, motion layer |
+| **Routes** | `routes/web.php` | Storefront + AJAX endpoints + panels auto-registered by Filament |
+
+---
+
+## 3. Domain model (core relations)
+
+```mermaid
+erDiagram
+    USER ||--o| VENDOR_PROFILE : owns
+    USER ||--o| DELIVERY_PROFILE : "driver/manager"
+    USER ||--o{ ORDER : places
+    VENDOR_PROFILE ||--o{ PRODUCT : sells
+    CART ||--o{ CART_ITEM : contains
+    USER ||--|| CART : has
+    ORDER ||--o{ ORDER_ITEM : contains
+    ORDER }o--|| DELIVERY_COMPANY : "assigned to"
+    ORDER }o--o| USER : "delivery driver"
+    ORDER }o--|| DELIVERY_ZONE : "delivery zone"
+    DELIVERY_COMPANY ||--o{ DELIVERY_PROFILE : employs
+    DELIVERY_ZONE ||--o{ DELIVERY_RATE : "customer zone"
+    VENDOR_PROFILE ||--o{ STORE_RATING : receives
+    USER ||--o{ STORE_FAVORITE : saves
+    USER ||--o{ FAVORITE : "product favorite"
+```
+
+**Delivery fee** (`delivery_rates`): same zone = 5, adjacent = 10, far = 15 ₪ — computed **per vendor** and summed.
+
+---
+
+## 4. Key flows
+
+### Checkout → payment → orders
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant CC as CheckoutController
+    participant CS as CheckoutService
+    participant DA as DeliveryAssignment
+    participant P as PaymentController
+    C->>CC: POST /checkout (zone, address, phone)
+    CC->>CS: checkout(cart, data)
+    CS->>CS: split per vendor + fee matrix
+    CS->>DA: assignCompany(order) + notify manager
+    CS-->>CC: orders[]
+    CC-->>C: redirect /orders/{id}/pay
+    C->>P: wallet → OTP (fixed per order)
+    P-->>C: redirect /orders (status confirmed)
+```
+
+### Order lifecycle
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> confirmed
+    confirmed --> preparing
+    preparing --> ready : vendor marks prepared
+    ready --> shipped : driver starts
+    shipped --> delivered
+    ready --> ready : auto-assign driver by zone (free company → free independent)
+```
+
+### Delivery assignment rules
+1. Order inherits **delivery company** matching the delivery zone (least busy active company).
+2. At `ready`, pick a **free driver in the same zone**: company drivers first → independent drivers.
+3. If none free → order stays `ready`, manager assigns manually; customer sees a clear message.
+4. Assignments notify: manager (company), driver, and the customer (status changes).
+
+---
+
+## 5. Panels & access
+
+| Panel | URL | Gate |
+|---|---|---|
+| Admin | `/admin` | role `admin` (can also shop) |
+| Vendor | `/vendor` | role `vendor` + active `vendor_profile` |
+| Delivery | `/delivery` | role `delivery` + active driver profile |
+| Company | `/company` | role `delivery_manager` + active profile + active company |
+
+`App\Support\RoleHome` maps role → landing; `User::canAccessPanel()` enforces panel access.
+
+---
+
+## 6. AJAX endpoints (no page reload)
+
+| Endpoint | Method | Used by |
+|---|---|---|
+| `/cart/add/{product}` | POST (JSON) | add-to-cart, badge + fly animation |
+| `/cart/item/{item}` | PATCH (JSON) | quantity +/− |
+| `/cart/item/{item}/remove` | POST | remove row |
+| `/favorites/{product}` | POST (JSON) | product heart |
+| `/store/{store}/favorite` | POST (JSON) | store heart |
+| `/store/{store}/rate` | POST (JSON) | 1–5 stars |
+| `/checkout/fees?zone_id=` | GET (JSON) | live delivery fee |
+| `/orders/{order}/status` | GET (JSON) | live tracking poll (8 s) |
+
+---
+
+## 7. Cheapest ways to answer questions (token savers)
+
+Run from the project root (`graphify` is installed at `%USERPROFILE%\.local\bin`):
+
+```powershell
+$env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
+
+graphify query "how does delivery fee get calculated" --budget 1200
+graphify explain Order
+graphify path "CheckoutService" "DeliveryAssignment"
+graphify affected "Order" --depth 2
+graphify god-nodes --top 15
+graphify cycles
+```
+
+- Prefer **`graphify query`** over grepping multiple files.
+- Prefer **`graphify explain <Class>`** before opening a 500-line model/controller.
+- After code changes, refresh for free:
+
+```powershell
+graphify update .              # AST only, no LLM/API cost
+graphify cluster-only . --no-label   # refresh communities + report + HTML
+```
+
+> Graph built at commit `1b274519`; re-run `graphify update .` if `git rev-parse HEAD` differs.
+
+---
+
+## 8. Quick file finder
+
+| Looking for… | Open |
+|---|---|
+| Cart math | `app/Services/CartService.php` |
+| Checkout split + fees | `app/Services/CheckoutService.php`, `DeliveryFeeCalculator.php` |
+| Company/driver assignment | `app/Services/DeliveryAssignment.php` |
+| Order status + invoice numbers | `app/Models/Order.php` |
+| Storefront layout (nav, toast, modal) | `resources/views/layouts/app.blade.php` |
+| Home sections | `resources/views/home.blade.php` |
+| Product card | `resources/views/partials/product-card.blade.php` |
+| Design tokens/motion | `resources/css/marketplace.css` |
+| Panel access rules | `app/Models/User.php` (`canAccessPanel`) |
+| Role landing | `app/Support/RoleHome.php` |
+
+---
+
+*Generated with [graphify](https://github.com/Graphify-Labs/graphify) v0.9.125 — code-only mode (local AST, zero API tokens).*

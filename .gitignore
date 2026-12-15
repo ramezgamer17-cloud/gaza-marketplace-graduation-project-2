@@ -1,4 +1,4 @@
-*.log
+﻿*.log
 .DS_Store
 .env
 .env.backup
@@ -32,3 +32,5 @@ Thumbs.db
 client_secret_*.json
 *credentials*.json
 service-account*.json
+# graphify generated artifacts
+graphify-out/
