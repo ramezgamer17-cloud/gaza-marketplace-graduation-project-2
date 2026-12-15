@@ -14,6 +14,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'image' => [
+        'profile_upload_mb' => 8,
         'format' => 'webp',
         'quality' => (int) env('MEDIA_WEBP_QUALITY', 82),
         'max_dimensions' => [

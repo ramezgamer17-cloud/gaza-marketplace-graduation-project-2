@@ -7,12 +7,14 @@ use App\Models\DeliveryProfile;
 use App\Models\DeliveryZone;
 use App\Models\RoleUpgradeRequest;
 use App\Models\VendorProfile;
+use App\Services\MediaOptimizationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Spatie\Permission\Models\Role;
 
@@ -36,17 +38,24 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, MediaOptimizationService $media): RedirectResponse
     {
-        $user = auth()->user();
+        $user = $request->user();
+        $limit = config('media.image.profile_upload_mb');
+        $imageRules = ['bail', 'nullable', 'image', 'max:'.($limit * 1024)];
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
-            'avatar' => ['nullable', 'image', 'max:2048'],
-            'cover' => ['nullable', 'image', 'max:4096'],
-        ], [], [
+            'avatar' => $imageRules,
+            'cover' => $imageRules,
+        ], [
+            'image' => 'ملف :attribute غير صالح. اختر صورة بصيغة JPG أو PNG أو WebP أو GIF أو BMP.',
+            'avatar.max' => "حجم الصورة الشخصية يجب ألا يتجاوز {$limit} ميغابايت.",
+            'cover.max' => "حجم صورة الغلاف يجب ألا يتجاوز {$limit} ميغابايت.",
+            'uploaded' => 'تعذّر رفع :attribute. يرجى اختيار الصورة من جديد.',
+        ], [
             'name' => 'الاسم',
             'phone' => 'رقم الجوال',
             'address' => 'العنوان',
@@ -54,25 +63,37 @@ class ProfileController extends Controller
             'cover' => 'صورة الغلاف',
         ]);
 
-        if ($request->hasFile('avatar')) {
-            if ($user->avatar) {
-                Storage::disk('public')->delete($user->avatar);
+        $disk = Storage::disk('public');
+        $newImages = [];
+        $oldImages = [];
+        unset($validated['avatar'], $validated['cover']);
+
+        try {
+            foreach (['avatar' => 'avatars', 'cover' => 'covers'] as $field => $directory) {
+                if (! $request->hasFile($field)) {
+                    continue;
+                }
+
+                $path = $media->storeOptimizedImage($request->file($field), $directory, $field, 'public');
+                if (! $path || ! $disk->exists($path) || ! $disk->size($path)) {
+                    throw ValidationException::withMessages([$field => 'تعذّر حفظ الصورة. لم تتغيّر بياناتك.']);
+                }
+
+                $newImages[$field] = $path;
+                if ($user->$field && ! str_contains($user->$field, '://')) {
+                    $oldImages[] = $user->$field;
+                }
             }
 
-            $validated['avatar'] = app(\App\Services\MediaOptimizationService::class)
-                ->storeOptimizedImage($request->file('avatar'), 'avatars', 'public');
-        }
-
-        if ($request->hasFile('cover')) {
-            if ($user->cover) {
-                Storage::disk('public')->delete($user->cover);
+            if (! $user->update($validated + $newImages)) {
+                throw ValidationException::withMessages(['name' => 'تعذّر تحديث بيانات الحساب.']);
             }
-
-            $validated['cover'] = app(\App\Services\MediaOptimizationService::class)
-                ->storeOptimizedImage($request->file('cover'), 'covers', 'public');
+        } catch (\Throwable $exception) {
+            $disk->delete(array_values($newImages));
+            throw $exception;
         }
 
-        $user->update($validated);
+        $disk->delete(array_diff($oldImages, $newImages));
 
         return back()->with('status', 'تم تحديث بياناتك بنجاح.');
     }
