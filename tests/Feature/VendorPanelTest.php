@@ -195,4 +195,63 @@ class VendorPanelTest extends TestCase
             ->assertSee('حفظ التغييرات')
             ->assertDontSee('data.delivery_fee', false);
     }
+
+    public function test_changing_store_type_as_vendor_pauses_store_until_admin_reapproves(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'vendor', 'guard_name' => 'web']);
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+
+        $vendor = User::factory()->create();
+        $vendor->assignRole('vendor');
+        $store = VendorProfile::create([
+            'user_id' => $vendor->id,
+            'store_name' => 'متجر التجربة',
+            'store_type' => 'supermarket',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($vendor);
+        $store->update(['store_type' => 'restaurant']);
+
+        $this->assertFalse($store->fresh()->is_active);
+        $this->get(route('stores.show', $store))->assertNotFound();
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        $store->update(['is_active' => true]);
+
+        $this->assertTrue($store->fresh()->is_active);
+    }
+
+    public function test_vendor_with_approved_delivery_driver_role_can_access_delivery_orders_in_vendor_panel(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'vendor', 'guard_name' => 'web']);
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
+
+        $zone = \App\Models\DeliveryZone::create(['name' => 'غزة', 'slug' => 'gaza-delivery', 'sort_order' => 1]);
+        $vendor = User::factory()->create();
+        $vendor->assignRole('vendor');
+        VendorProfile::create([
+            'user_id' => $vendor->id,
+            'store_name' => 'أبو حنفي للسباكة',
+            'store_type' => 'plumbing',
+            'zone_id' => $zone->id,
+            'is_active' => true,
+        ]);
+
+        // Without delivery role -> forbidden
+        $this->actingAs($vendor)->get('/vendor/delivery-orders')->assertForbidden();
+
+        // Admin approves delivery driver role
+        $vendor->assignRole('delivery');
+        \App\Models\DeliveryProfile::create([
+            'user_id' => $vendor->id,
+            'type' => \App\Models\DeliveryProfile::TYPE_DRIVER,
+            'zone_id' => $zone->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($vendor->fresh())->get('/vendor/delivery-orders')->assertSuccessful();
+    }
 }

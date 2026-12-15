@@ -143,10 +143,8 @@ class GoogleAuthController extends \Illuminate\Routing\Controller
                 return null;
             }
 
-            $path = 'avatars/'.Str::random(32).'.jpg';
-            \Illuminate\Support\Facades\Storage::disk('public')->put($path, $response->body());
-
-            return $path;
+            return app(\App\Services\MediaOptimizationService::class)
+                ->storeOptimizedBytes($response->body(), 'avatars', 'jpg', 'public');
         } catch (Throwable) {
             return null;
         }

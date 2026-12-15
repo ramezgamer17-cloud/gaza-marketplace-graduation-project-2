@@ -23,7 +23,7 @@ class CompanyStats extends StatsOverviewWidget
 
         $today = (clone $orders)->whereDate('created_at', today())->count();
         $unassigned = (clone $orders)->whereNull('delivery_user_id')->count();
-        $inProgress = (clone $orders)->whereIn('status', [Order::STATUS_SHIPPED, Order::STATUS_PREPARING])->count();
+        $inProgress = (clone $orders)->whereIn('status', [Order::STATUS_READY_FOR_PICKUP, Order::STATUS_ASSIGNED, Order::STATUS_OUT_FOR_DELIVERY])->count();
         $delivered = (clone $orders)->where('status', Order::STATUS_DELIVERED)->count();
         $drivers = DeliveryProfile::query()
             ->where('company_id', $companyId ?? 0)

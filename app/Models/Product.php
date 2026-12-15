@@ -23,6 +23,7 @@ class Product extends Model
         'slug',
         'description',
         'price',
+        'cost_price',
         'compare_at_price',
         'stock',
         'sku',
@@ -38,6 +39,7 @@ class Product extends Model
     {
         return [
             'price' => 'decimal:2',
+            'cost_price' => 'decimal:2',
             'compare_at_price' => 'decimal:2',
             'stock' => 'integer',
             'images' => 'array',
@@ -51,6 +53,21 @@ class Product extends Model
     {
         static::creating(function (Product $product) {
             $product->slug ??= Slug::make($product->name);
+        });
+
+        static::saving(function (Product $product): void {
+            $media = app(\App\Services\MediaOptimizationService::class);
+
+            if ($product->isDirty('thumbnail') && $product->thumbnail) {
+                $product->thumbnail = $media->convertStoredImageToWebp($product->thumbnail);
+            }
+
+            if ($product->isDirty('images') && is_array($product->images)) {
+                $product->images = array_map(
+                    fn ($img) => is_string($img) ? $media->convertStoredImageToWebp($img) : $img,
+                    $product->images
+                );
+            }
         });
     }
 

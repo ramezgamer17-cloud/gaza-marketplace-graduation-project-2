@@ -15,6 +15,7 @@ class OrderItem extends Model
         'product_id',
         'product_name',
         'unit_price',
+        'unit_cost',
         'quantity',
         'total',
     ];
@@ -23,6 +24,7 @@ class OrderItem extends Model
     {
         return [
             'unit_price' => 'decimal:2',
+            'unit_cost' => 'decimal:2',
             'total' => 'decimal:2',
             'quantity' => 'integer',
         ];

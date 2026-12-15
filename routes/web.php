@@ -5,17 +5,31 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\DeliveryActionController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RoleUpgradeController;
 use App\Http\Controllers\StoreController;
+use App\Http\Controllers\StoryController;
+use App\Http\Controllers\UserProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/search', [HomeController::class, 'search'])->name('search');
+Route::get('/api/search/suggestions', [HomeController::class, 'suggestions'])->name('search.suggestions');
 Route::get('/stores', [StoreController::class, 'index'])->name('stores.index');
 Route::get('/store/{vendorProfile:slug}', [StoreController::class, 'show'])->name('stores.show');
+Route::get('/users/{user}', [UserProfileController::class, 'show'])->name('users.show');
+Route::post('/stories/{story}/view', [StoryController::class, 'markViewed'])->name('stories.view');
+Route::post('/api/media/webhook', [StoryController::class, 'webhook'])->name('media.webhook');
+
+Route::redirect('/admin/login', '/login');
+Route::redirect('/vendor/login', '/login');
+Route::redirect('/delivery/login', '/login');
+Route::redirect('/company/login', '/login');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -37,7 +51,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/account', [ProfileController::class, 'show'])->name('profile.show');
     Route::post('/account', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('/account/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     Route::post('/account/complete', [ProfileController::class, 'complete'])->name('profile.complete');
+    Route::post('/account/role-requests', [RoleUpgradeController::class, 'store'])->name('profile.role-requests.store');
 
     Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
     Route::post('/cart/add/{product}', [CartController::class, 'add'])->name('cart.add');
@@ -54,6 +70,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::get('/orders/{order}/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
     Route::get('/orders/{order}/status', [OrderController::class, 'status'])->name('orders.status');
+    Route::post('/orders/{order}/confirm-receipt', [OrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
 
     Route::get('/orders/{order}/pay', [PaymentController::class, 'show'])->name('payment.show');
     Route::post('/orders/{order}/pay', [PaymentController::class, 'sendCode'])->name('payment.send');
@@ -65,4 +82,11 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/store/{vendorProfile}/favorite', [\App\Http\Controllers\StoreEngagementController::class, 'toggleFavorite'])->name('stores.favorite');
     Route::post('/store/{vendorProfile}/rate', [\App\Http\Controllers\StoreEngagementController::class, 'rate'])->name('stores.rate');
+    Route::post('/api/media/presign', [StoryController::class, 'presign'])->name('media.presign');
+
+    // مسارات قبول ورفض التوصيل التفاعلية (AJAX & Form)
+    Route::post('/company/orders/{order}/accept', [DeliveryActionController::class, 'acceptCompany'])->name('company.orders.accept');
+    Route::post('/company/orders/{order}/reject', [DeliveryActionController::class, 'rejectCompany'])->name('company.orders.reject');
+    Route::post('/delivery/orders/{order}/accept', [DeliveryActionController::class, 'acceptDriver'])->name('delivery.orders.accept');
+    Route::post('/delivery/orders/{order}/reject', [DeliveryActionController::class, 'rejectDriver'])->name('delivery.orders.reject');
 });

@@ -6,10 +6,13 @@ use App\Filament\Vendor\Resources\Orders\Pages\EditOrder;
 use App\Filament\Vendor\Resources\Orders\Pages\ListOrders;
 use App\Filament\Vendor\Resources\Orders\RelationManagers\ItemsRelationManager;
 use App\Models\Order;
+use App\Services\OrderStateMachine;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -43,7 +46,7 @@ class OrderResource extends Resource
     {
         $count = static::getModel()::query()
             ->where('vendor_id', auth()->id())
-            ->where('status', Order::STATUS_PENDING)
+            ->where('status', Order::STATUS_PENDING_CONFIRMATION)
             ->count();
 
         return $count > 0 ? (string) $count : null;
@@ -57,12 +60,14 @@ class OrderResource extends Resource
     public static function statusColors(): array
     {
         return [
-            Order::STATUS_PENDING => 'warning',
+            Order::STATUS_PENDING_CONFIRMATION => 'warning',
             Order::STATUS_CONFIRMED => 'info',
             Order::STATUS_PREPARING => 'info',
-        Order::STATUS_READY => 'success',
-            Order::STATUS_SHIPPED => 'primary',
+            Order::STATUS_READY_FOR_PICKUP => 'success',
+            Order::STATUS_ASSIGNED => 'primary',
+            Order::STATUS_OUT_FOR_DELIVERY => 'primary',
             Order::STATUS_DELIVERED => 'success',
+            Order::STATUS_DELIVERY_FAILED => 'danger',
             Order::STATUS_CANCELLED => 'danger',
         ];
     }
@@ -72,17 +77,12 @@ class OrderResource extends Resource
         return $schema
             ->components([
                 Select::make('status')
-                    ->label('حالة الطلب')
-                    ->options([
-                        Order::STATUS_PENDING => 'قيد الانتظار',
-                        Order::STATUS_CONFIRMED => 'مؤكد',
-                        Order::STATUS_PREPARING => 'قيد التحضير',
-                    Order::STATUS_READY => 'تم التجهيز',
-                        Order::STATUS_SHIPPED => 'في الطريق',
-                        Order::STATUS_DELIVERED => 'تم التوصيل',
-                        Order::STATUS_CANCELLED => 'ملغي',
-                    ])
-                    ->required(),
+                    ->label('حالة التجهيز (المتجر)')
+                    ->options(Order::vendorStatuses())
+                    ->in(array_keys(Order::vendorStatuses()))
+                    ->disabled(fn (?Order $record) => $record !== null && array_key_exists($record->status, Order::courierStatuses()))
+                    ->helperText('يقتصر تحكم التاجر على مراحل التجهيز فقط؛ مراحل التوصيل تُدار حصريًا من المندوب.')
+                    ->required(fn (?Order $record) => $record === null || ! array_key_exists($record->status, Order::courierStatuses())),
 
                 Textarea::make('notes')
                     ->label('ملاحظات للزبون')
@@ -139,39 +139,56 @@ class OrderResource extends Resource
                     ->options(Order::statusLabels()),
             ])
             ->recordActions([
-                \Filament\Actions\Action::make('markReady')
-                    ->label('تم تجهيز الطلب')
+                Action::make('startPreparing')
+                    ->label('بدء التحضير')
+                    ->icon('heroicon-m-fire')
+                    ->color('info')
+                    ->visible(fn (Order $record) => in_array($record->status, [
+                        Order::STATUS_PENDING_CONFIRMATION,
+                        Order::STATUS_CONFIRMED,
+                    ], true))
+                    ->action(function (Order $record) {
+                        app(OrderStateMachine::class)->transition($record, Order::STATUS_PREPARING, auth()->user());
+                        Notification::make()
+                            ->title('تم بدء تحضير الطلب')
+                            ->info()
+                            ->send();
+                    }),
+
+                Action::make('markReady')
+                    ->label('جاهز للاستلام')
                     ->icon('heroicon-m-check-badge')
                     ->color('success')
                     ->requiresConfirmation()
-                    ->modalHeading('تجهيز الطلب')
-                    ->modalDescription('سيتم تحويل الطلب إلى «تم التجهيز» ومحاولة إسناده تلقائيًا لمندوب متفرّغ في نفس المنطقة.')
+                    ->modalHeading('تجهيز الطلب للاستلام')
+                    ->modalDescription('سيتم تحويل الطلب إلى «جاهز للاستلام» وإرسال إشعار فوري للمندوب المتاح.')
                     ->visible(fn (Order $record) => in_array($record->status, [
-                        Order::STATUS_PENDING,
+                        Order::STATUS_PENDING_CONFIRMATION,
                         Order::STATUS_CONFIRMED,
                         Order::STATUS_PREPARING,
                     ], true))
                     ->action(function (Order $record) {
-                        $record->update(['status' => Order::STATUS_READY]);
+                        $updated = app(OrderStateMachine::class)->transition(
+                            $record,
+                            Order::STATUS_READY_FOR_PICKUP,
+                            auth()->user()
+                        );
 
-                        $assignment = app(\App\Services\DeliveryAssignment::class);
-                        $assignment->assignCompany($record->fresh());
-                        $assignment->notifyCompanyManager($record->fresh(['deliveryCompany.manager']));
-                        $driver = $assignment->assignDriver($record->fresh(['deliveryCompany']));
+                        $driver = $updated->deliveryUser;
 
                         if ($driver) {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('تم تجهيز الطلب')
-                                ->body('أُسند الطلب إلى المندوب: '.$driver->name)
+                                ->body('أُسند الطلب وأُشعر المندوب: '.$driver->name)
                                 ->success()
                                 ->send();
 
                             return;
                         }
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('تم تجهيز الطلب')
-                            ->body('لا يتوفر مندوبون متفرغون في منطقتك حاليًا. سيبقى الطلب بانتظار توفر مندوب.')
+                            ->body('تم بث الإشعار للمناديب المتاحين في نطاق التوصيل.')
                             ->warning()
                             ->send();
                     }),

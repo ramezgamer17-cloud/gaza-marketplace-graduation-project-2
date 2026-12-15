@@ -297,6 +297,164 @@
         </form>
     </section>
 
+    {{-- تغيير كلمة المرور بأمان مع التشفير --}}
+    <section class="mt-5 rounded-3xl border border-gray-100 bg-white p-5 shadow-xs">
+        <div class="mb-4 flex items-center gap-2">
+            <span class="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+            </span>
+            <div>
+                <h2 class="text-sm font-extrabold text-ink">تغيير كلمة المرور</h2>
+                <p class="text-[11px] text-gray-500">احرص على استخدام كلمة مرور قوية لحماية حسابك، مشفرة بأحدث خوارزميات التشفير.</p>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ route('profile.password') }}" class="space-y-4">
+            @csrf
+            @method('PUT')
+
+            <div class="grid gap-3 sm:grid-cols-3">
+                <div>
+                    <label for="current_password" class="mb-1 block text-xs font-semibold text-gray-600">كلمة المرور الحالية <span class="text-red-500">*</span></label>
+                    <input id="current_password" name="current_password" type="password" required autocomplete="current-password"
+                           class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 @error('current_password') border-red-400 bg-red-50/30 @enderror">
+                    @error('current_password')
+                        <p class="mt-1 text-[11px] text-red-500">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="new_password" class="mb-1 block text-xs font-semibold text-gray-600">كلمة المرور الجديدة <span class="text-red-500">*</span></label>
+                    <input id="new_password" name="password" type="password" required autocomplete="new-password" placeholder="8 خانات على الأقل"
+                           class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 @error('password') border-red-400 bg-red-50/30 @enderror">
+                    @error('password')
+                        <p class="mt-1 text-[11px] text-red-500">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="password_confirmation" class="mb-1 block text-xs font-semibold text-gray-600">تأكيد كلمة المرور <span class="text-red-500">*</span></label>
+                    <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
+                           class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                </div>
+            </div>
+
+            <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-ink px-5 py-2.5 text-xs font-bold text-white transition hover:bg-gray-800 active:scale-95">
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path d="M5 13l4 4L19 7"/>
+                </svg>
+                <span>تحديث كلمة المرور</span>
+            </button>
+        </form>
+    </section>
+
+    {{-- طلبات ترقية الحساب والتوثيق --}}
+    <section class="mt-5 rounded-3xl border border-gray-100 bg-white p-5 shadow-xs" x-data="{ role: '{{ old('requested_role', 'vendor') }}' }">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-extrabold text-ink">ترقية الحساب وطلبات التوثيق</h2>
+                <p class="text-[11px] text-gray-500">قدّم طلباً لفتح متجر، أو الانضمام كمندوب توصيل، أو تسجيل شركة توصيل بعد مراجعة الإدارة.</p>
+            </div>
+            <button type="button"
+                    onclick="window.Livewire?.dispatch('open-support-chat')"
+                    class="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
+                مراسلة الإدارة للتحقق
+            </button>
+        </div>
+
+        @if (isset($roleUpgradeRequests) && $roleUpgradeRequests->isNotEmpty())
+            <div class="mb-5 space-y-2">
+                @foreach ($roleUpgradeRequests as $req)
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs">
+                        <div>
+                            <strong class="text-ink">{{ \App\Models\RoleUpgradeRequest::roleLabels()[$req->requested_role] ?? $req->requested_role }}</strong>
+                            <span class="mx-1 text-gray-400">·</span>
+                            <span class="text-gray-500">{{ $req->created_at?->diffForHumans() }}</span>
+                            @if ($req->admin_notes)
+                                <p class="mt-1 text-[11px] text-rose-600">ملاحظة الإدارة: {{ $req->admin_notes }}</p>
+                            @endif
+                        </div>
+                        <span class="rounded-full px-3 py-1 text-[11px] font-bold {{ match($req->status) {
+                            'approved' => 'bg-emerald-100 text-emerald-800',
+                            'rejected' => 'bg-rose-100 text-rose-700',
+                            'under_review' => 'bg-sky-100 text-sky-700',
+                            default => 'bg-amber-100 text-amber-800',
+                        } }}">
+                            {{ \App\Models\RoleUpgradeRequest::statusLabels()[$req->status] ?? $req->status }}
+                        </span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('profile.role-requests.store') }}" enctype="multipart/form-data" class="space-y-4">
+            @csrf
+
+            <div class="grid gap-3 sm:grid-cols-3">
+                <label class="cursor-pointer">
+                    <input type="radio" name="requested_role" value="vendor" x-model="role" class="peer sr-only">
+                    <span class="block rounded-xl border-2 border-gray-100 px-3 py-2.5 text-center text-xs font-bold peer-checked:border-primary peer-checked:bg-primary/5">بائع / فتح متجر</span>
+                </label>
+                <label class="cursor-pointer">
+                    <input type="radio" name="requested_role" value="delivery" x-model="role" class="peer sr-only">
+                    <span class="block rounded-xl border-2 border-gray-100 px-3 py-2.5 text-center text-xs font-bold peer-checked:border-primary peer-checked:bg-primary/5">مندوب توصيل</span>
+                </label>
+                <label class="cursor-pointer">
+                    <input type="radio" name="requested_role" value="delivery_manager" x-model="role" class="peer sr-only">
+                    <span class="block rounded-xl border-2 border-gray-100 px-3 py-2.5 text-center text-xs font-bold peer-checked:border-primary peer-checked:bg-primary/5">مدير شركة توصيل</span>
+                </label>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2" x-show="role === 'vendor'">
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-gray-600">اسم المتجر</label>
+                    <input name="store_name" value="{{ old('store_name') }}" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-gray-600">نوع المتجر</label>
+                    <select name="store_type" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
+                        <option value="">اختر النوع…</option>
+                        @foreach ($storeTypes as $val => $lbl)
+                            <option value="{{ $val }}">{{ $lbl }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div x-show="role === 'delivery_manager'">
+                <label class="mb-1 block text-xs font-semibold text-gray-600">اسم شركة التوصيل</label>
+                <input name="company_name" value="{{ old('company_name') }}" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm">
+            </div>
+
+            <div x-show="role === 'delivery'">
+                <label class="mb-1 block text-xs font-semibold text-gray-600">شركة التوصيل (اختياري)</label>
+                <select name="company_id" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
+                    <option value="">مستقل (بدون شركة)</option>
+                    @foreach ($companies as $company)
+                        <option value="{{ $company->id }}">{{ $company->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-gray-600">وثيقة التحقق / الهوية (اختياري)</label>
+                    <input type="file" name="identity_document" accept="image/*,.pdf" class="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-gray-600">ملاحظات إضافية</label>
+                    <input name="notes" value="{{ old('notes') }}" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" placeholder="أي تفاصيل تساعد في التحقق">
+                </div>
+            </div>
+
+            <button type="submit" class="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white transition hover:bg-primary-600">
+                إرسال طلب الترقية للمراجعة
+            </button>
+        </form>
+    </section>
+
 @endsection
 
 @push('scripts')

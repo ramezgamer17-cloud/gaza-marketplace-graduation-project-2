@@ -42,11 +42,14 @@ class OrderResource extends Resource
     public static function statusColors(): array
     {
         return [
-            Order::STATUS_PENDING => 'warning',
+            Order::STATUS_PENDING_CONFIRMATION => 'warning',
             Order::STATUS_CONFIRMED => 'info',
             Order::STATUS_PREPARING => 'info',
-            Order::STATUS_SHIPPED => 'primary',
+            Order::STATUS_READY_FOR_PICKUP => 'success',
+            Order::STATUS_ASSIGNED => 'primary',
+            Order::STATUS_OUT_FOR_DELIVERY => 'primary',
             Order::STATUS_DELIVERED => 'success',
+            Order::STATUS_DELIVERY_FAILED => 'danger',
             Order::STATUS_CANCELLED => 'danger',
         ];
     }

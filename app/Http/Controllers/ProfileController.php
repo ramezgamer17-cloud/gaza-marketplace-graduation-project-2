@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryProfile;
 use App\Models\DeliveryZone;
+use App\Models\RoleUpgradeRequest;
 use App\Models\VendorProfile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use Spatie\Permission\Models\Role;
 
@@ -26,6 +29,10 @@ class ProfileController extends Controller
             'regions' => DeliveryZone::query()->regions()->with('children')->get(),
             'companies' => DeliveryCompany::query()->where('is_active', true)->orderBy('name')->get(),
             'storeTypes' => VendorProfile::storeTypes(),
+            'roleUpgradeRequests' => RoleUpgradeRequest::query()
+                ->where('user_id', $user->id)
+                ->latest()
+                ->get(),
         ]);
     }
 
@@ -52,7 +59,8 @@ class ProfileController extends Controller
                 Storage::disk('public')->delete($user->avatar);
             }
 
-            $validated['avatar'] = $request->file('avatar')->store('avatars', 'public');
+            $validated['avatar'] = app(\App\Services\MediaOptimizationService::class)
+                ->storeOptimizedImage($request->file('avatar'), 'avatars', 'public');
         }
 
         if ($request->hasFile('cover')) {
@@ -60,7 +68,8 @@ class ProfileController extends Controller
                 Storage::disk('public')->delete($user->cover);
             }
 
-            $validated['cover'] = $request->file('cover')->store('covers', 'public');
+            $validated['cover'] = app(\App\Services\MediaOptimizationService::class)
+                ->storeOptimizedImage($request->file('cover'), 'covers', 'public');
         }
 
         $user->update($validated);
@@ -120,6 +129,9 @@ class ProfileController extends Controller
                     $user->assignRole('vendor');
                 }
 
+                $existingProfile = $user->vendorProfile;
+                $storeTypeChanged = $existingProfile && $existingProfile->store_type !== $validated['store_type'];
+
                 VendorProfile::updateOrCreate(
                     ['user_id' => $user->id],
                     [
@@ -129,7 +141,7 @@ class ProfileController extends Controller
                         'area_id' => $validated['area_id'] ?? null,
                         'address' => $validated['address'] ?? null,
                         'phone' => $user->phone,
-                        'is_active' => $user->vendorProfile?->is_active ?? false,
+                        'is_active' => $storeTypeChanged ? false : ($existingProfile?->is_active ?? false),
                     ]
                 );
 
@@ -177,5 +189,25 @@ class ProfileController extends Controller
         });
 
         return redirect()->route('profile.show')->with('status', 'تم حفظ بيانات الحساب. ستُراجعها الإدارة للتفعيل.');
+    }
+
+    /**
+     * تحديث كلمة المرور مع التحقق من كلمة المرور الحالية والتشفير الآمن.
+     */
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'password' => ['required', 'string', 'confirmed', Password::min(8)],
+        ], [], [
+            'current_password' => 'كلمة المرور الحالية',
+            'password' => 'كلمة المرور الجديدة',
+        ]);
+
+        $request->user()->update([
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return back()->with('status', 'تم تغيير كلمة المرور بنجاح وبأمان.');
     }
 }

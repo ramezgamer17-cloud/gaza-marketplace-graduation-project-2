@@ -23,7 +23,9 @@ class AdminPanelTest extends TestCase
 
     public function test_guest_sees_login_page(): void
     {
-        $this->get('/admin/login')->assertSuccessful();
+        $this->get('/admin/login')->assertRedirect('/login');
+        $this->get('/admin')->assertRedirect('/login');
+        $this->followingRedirects()->get('/admin/login')->assertSuccessful()->assertSee('تسجيل الدخول');
     }
 
     public function test_admin_can_open_every_resource_page(): void

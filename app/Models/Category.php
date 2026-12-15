@@ -36,6 +36,13 @@ class Category extends Model
         static::creating(function (Category $category) {
             $category->slug ??= Slug::make($category->name, unique: false);
         });
+
+        static::saving(function (self $category): void {
+            if ($category->isDirty('image') && $category->image) {
+                $category->image = app(\App\Services\MediaOptimizationService::class)
+                    ->convertStoredImageToWebp($category->image);
+            }
+        });
     }
 
     public function parent(): BelongsTo

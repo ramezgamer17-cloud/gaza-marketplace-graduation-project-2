@@ -19,6 +19,12 @@ class CartService
      */
     public function add(User $user, Product $product, int $quantity = 1): void
     {
+        $vendorProfile = $product->vendor?->vendorProfile;
+
+        if ($vendorProfile && ! ($vendorProfile->is_delivery_enabled ?? true)) {
+            throw new RuntimeException('هذا المتجر يعمل بوضع العرض (الكتالوج) فقط ولا يدعم الشراء الإلكتروني حاليًا.');
+        }
+
         if (! $product->is_active || $product->stock < 1) {
             throw new RuntimeException('هذا المنتج غير متوفر حاليًا.');
         }

@@ -74,6 +74,193 @@
         </div>
     </div>
 
+    {{-- قصص المتاجر (24 ساعة) --}}
+    @if (isset($storyGroups) && $storyGroups->isNotEmpty())
+        <section class="mt-6 reveal" x-data="{
+            groups: @js($storyGroups->values()),
+            open: false,
+            groupIndex: 0,
+            storyIndex: 0,
+            progress: 0,
+            timer: null,
+            imageDurationMs: 10000,
+            get currentGroup() { return this.groups[this.groupIndex] ?? null; },
+            get currentStory() { return this.currentGroup?.stories?.[this.storyIndex] ?? null; },
+            openGroup(idx) {
+                this.groupIndex = idx;
+                this.storyIndex = 0;
+                this.open = true;
+                document.body.style.overflow = 'hidden';
+                this.markViewed();
+                this.startTimer();
+            },
+            close() {
+                this.stopTimer();
+                this.open = false;
+                document.body.style.overflow = '';
+            },
+            stopTimer() {
+                if (this.timer) {
+                    clearInterval(this.timer);
+                    this.timer = null;
+                }
+            },
+            startTimer() {
+                this.stopTimer();
+                this.progress = 0;
+                const s = this.currentStory;
+                if (!s || s.media_type === 'video') return;
+                const stepMs = 50;
+                const increment = (stepMs / this.imageDurationMs) * 100;
+                this.timer = setInterval(() => {
+                    this.progress += increment;
+                    if (this.progress >= 100) {
+                        this.next();
+                    }
+                }, stepMs);
+            },
+            syncVideoProgress(el) {
+                if (!el || !el.duration || Number.isNaN(el.duration)) return;
+                this.progress = Math.min(100, (el.currentTime / el.duration) * 100);
+            },
+            next() {
+                if (!this.currentGroup) { this.close(); return; }
+                if (this.storyIndex + 1 < this.currentGroup.stories.length) {
+                    this.storyIndex++;
+                    this.markViewed();
+                    this.startTimer();
+                } else if (this.groupIndex + 1 < this.groups.length) {
+                    this.groupIndex++;
+                    this.storyIndex = 0;
+                    this.markViewed();
+                    this.startTimer();
+                } else {
+                    this.close();
+                }
+            },
+            prev() {
+                if (this.storyIndex > 0) {
+                    this.storyIndex--;
+                    this.startTimer();
+                } else if (this.groupIndex > 0) {
+                    this.groupIndex--;
+                    this.storyIndex = Math.max(0, (this.groups[this.groupIndex]?.stories?.length ?? 1) - 1);
+                    this.startTimer();
+                }
+            },
+            markViewed() {
+                const s = this.currentStory;
+                if (!s || s.viewed) return;
+                s.viewed = true;
+                if (this.currentGroup) {
+                    this.currentGroup.has_unviewed = this.currentGroup.stories.some(item => !item.viewed);
+                }
+                const token = document.querySelector('meta[name=csrf-token]')?.content;
+                fetch(s.view_url, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': token ?? '', 'Accept': 'application/json' }
+                }).catch(() => {});
+            }
+        }">
+            <div class="mb-3 flex items-center justify-between">
+                <div>
+                    <span class="eyebrow">جديد اليوم</span>
+                    <h2 class="text-lg font-extrabold text-ink">قصص المتاجر</h2>
+                </div>
+            </div>
+
+            <div class="flex gap-3.5 overflow-x-auto pb-2">
+                <template x-for="(group, idx) in groups" :key="group.vendor_id">
+                    <button type="button"
+                            @click="openGroup(idx)"
+                            class="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center group focus:outline-none">
+                        <span class="rounded-full p-[3px] transition-transform group-hover:scale-105"
+                              :class="group.has_unviewed ? 'bg-gradient-to-tr from-emerald-500 via-teal-400 to-amber-400 shadow-md' : 'bg-slate-200'">
+                            <span class="grid size-16 place-items-center overflow-hidden rounded-full border-2 border-white bg-emerald-700 text-lg font-extrabold text-white">
+                                <template x-if="group.logo_url">
+                                    <img :src="group.logo_url" :alt="group.store_name" class="size-full object-cover">
+                                </template>
+                                <template x-if="!group.logo_url">
+                                    <span x-text="group.store_name.slice(0, 1)"></span>
+                                </template>
+                            </span>
+                        </span>
+                        <span class="w-full truncate text-[11px] font-bold text-ink" x-text="group.store_name"></span>
+                    </button>
+                </template>
+            </div>
+
+            {{-- عارض القصص بملء الشاشة (Facebook-style Overlay) --}}
+            <template x-teleport="body">
+                <div x-show="open"
+                     x-cloak
+                     @click.self="close()"
+                     @keydown.escape.window="close()"
+                     @keydown.arrow-left.window="if(open) next()"
+                     @keydown.arrow-right.window="if(open) prev()"
+                     class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/95 p-3 sm:p-6 backdrop-blur-md">
+                    <div class="relative flex h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-slate-950 text-white shadow-2xl ring-1 ring-white/10">
+                        {{-- Animated Progress Bars --}}
+                        <div class="flex gap-1.5 px-3 pt-3">
+                            <template x-for="(st, sIdx) in (currentGroup?.stories ?? [])" :key="st.id">
+                                <div class="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
+                                    <div class="h-full rounded-full bg-white transition-[width] duration-75 ease-linear"
+                                         :style="`width: ${sIdx < storyIndex ? 100 : (sIdx === storyIndex ? progress : 0)}%`"></div>
+                                </div>
+                            </template>
+                        </div>
+
+                        {{-- Header --}}
+                        <div class="flex items-center justify-between px-4 py-3">
+                            <a :href="currentGroup?.store_url ?? '#'" class="flex items-center gap-2.5 text-white no-underline">
+                                <span class="grid size-9 place-items-center overflow-hidden rounded-full bg-emerald-600 text-xs font-extrabold ring-2 ring-white/20">
+                                    <template x-if="currentGroup?.logo_url">
+                                        <img :src="currentGroup.logo_url" class="size-full object-cover">
+                                    </template>
+                                    <template x-if="!currentGroup?.logo_url">
+                                        <span x-text="currentGroup?.store_name?.slice(0, 1)"></span>
+                                    </template>
+                                </span>
+                                <div>
+                                    <p class="text-xs font-extrabold text-white" x-text="currentGroup?.store_name"></p>
+                                    <p class="text-[10px] text-white/60" x-text="currentStory?.created_human"></p>
+                                </div>
+                            </a>
+                            <button type="button" @click="close()" class="grid size-8 place-items-center rounded-full bg-white/15 text-sm font-bold text-white transition hover:bg-white/25">✕</button>
+                        </div>
+
+                        {{-- Media --}}
+                        <div class="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
+                            <template x-if="currentStory && currentStory.media_type === 'video'">
+                                <video :src="currentStory.media_url"
+                                       controls
+                                       autoplay
+                                       playsinline
+                                       @timeupdate="syncVideoProgress($event.target)"
+                                       @ended="next()"
+                                       class="max-h-full w-full object-contain"></video>
+                            </template>
+                            <template x-if="currentStory && currentStory.media_type !== 'video'">
+                                <img :src="currentStory.media_url" class="max-h-full w-full object-contain select-none">
+                            </template>
+
+                            <button type="button" @click="prev()" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold text-white hover:bg-black/80">›</button>
+                            <button type="button" @click="next()" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold text-white hover:bg-black/80">‹</button>
+                        </div>
+
+                        {{-- Footer Caption / Link --}}
+                        <div class="space-y-2 bg-slate-950/95 px-4 py-3 text-center" x-show="currentStory?.caption || currentStory?.link_url">
+                            <p class="text-xs text-white/95" x-text="currentStory?.caption"></p>
+                            <template x-if="currentStory?.link_url">
+                                <a :href="currentStory.link_url" class="inline-block rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white no-underline hover:bg-emerald-500">عرض التفاصيل</a>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </section>
+    @endif
+
     {{-- التصنيفات --}}
     @if ($categories->isNotEmpty())
         <section class="categories reveal">

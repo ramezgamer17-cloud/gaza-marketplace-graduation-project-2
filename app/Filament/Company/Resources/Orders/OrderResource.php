@@ -7,7 +7,9 @@ use App\Filament\Company\Resources\Orders\Pages\ListOrders;
 use App\Models\DeliveryProfile;
 use App\Models\Order;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
@@ -71,16 +73,10 @@ class OrderResource extends Resource
 
                 Select::make('status')
                     ->label('حالة الطلب')
-                    ->options([
-                        Order::STATUS_CONFIRMED => 'مؤكد',
-                        Order::STATUS_PREPARING => 'قيد التحضير',
-                    Order::STATUS_READY => 'تم التجهيز',
-                        Order::STATUS_READY => 'تم التجهيز',
-                        Order::STATUS_SHIPPED => 'في الطريق',
-                        Order::STATUS_DELIVERED => 'تم التوصيل',
-                        Order::STATUS_CANCELLED => 'ملغي',
-                    ])
-                    ->required(),
+                    ->options(Order::courierStatuses())
+                    ->in(array_keys(Order::courierStatuses()))
+                    ->disabled(fn (?Order $record) => $record !== null && ! array_key_exists($record->status, Order::courierStatuses()))
+                    ->required(fn (?Order $record) => $record !== null && array_key_exists($record->status, Order::courierStatuses())),
 
                 Textarea::make('notes')
                     ->label('ملاحظات')
@@ -125,6 +121,12 @@ class OrderResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn (string $state) => Order::statusLabels()[$state] ?? $state),
 
+                TextColumn::make('delivery_accepted_at')
+                    ->label('قبول الشركة')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'مقبول' : 'بانتظار القبول')
+                    ->color(fn ($state) => $state ? 'success' : 'warning'),
+
                 TextColumn::make('created_at')
                     ->label('التاريخ')
                     ->dateTime('Y-m-d H:i')
@@ -148,6 +150,43 @@ class OrderResource extends Resource
                     }),
             ])
             ->recordActions([
+                Action::make('accept')
+                    ->label('قبول')
+                    ->icon('heroicon-m-check')
+                    ->color('success')
+                    ->visible(fn (Order $record) => $record->delivery_accepted_at === null && ! in_array($record->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true))
+                    ->action(function (Order $record) {
+                        $company = auth()->user()->deliveryProfile?->company ?? auth()->user()->managedCompany;
+                        if ($company) {
+                            app(\App\Services\DeliveryAssignment::class)->acceptByCompany($record, $company);
+                            Notification::make()
+                                ->title('تم قبول الطلب')
+                                ->body('تم تأكيد استلام الطلب من شركة التوصيل.')
+                                ->success()
+                                ->send();
+                        }
+                    }),
+
+                Action::make('reject')
+                    ->label('اعتذار / رفض')
+                    ->icon('heroicon-m-x-mark')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('تأكيد رفض الطلب')
+                    ->modalDescription('سيتم تحويل هذا الطلب تلقائيًا إلى شركة توصيل بديلة أو مندوب مستقل.')
+                    ->visible(fn (Order $record) => $record->delivery_accepted_at === null && ! in_array($record->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true))
+                    ->action(function (Order $record) {
+                        $company = auth()->user()->deliveryProfile?->company ?? auth()->user()->managedCompany;
+                        if ($company) {
+                            app(\App\Services\DeliveryAssignment::class)->rejectByCompany($record, $company, 'اعتذار الشركة');
+                            Notification::make()
+                                ->title('تم رفض الطلب')
+                                ->body('تم إعادة توجيه الطلب وتعاقبه تلقائيًا.')
+                                ->warning()
+                                ->send();
+                        }
+                    }),
+
                 EditAction::make()->label('إدارة'),
             ]);
     }

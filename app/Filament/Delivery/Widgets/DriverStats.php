@@ -20,9 +20,9 @@ class DriverStats extends StatsOverviewWidget
         $orders = Order::query()->where('delivery_user_id', auth()->id());
 
         $today = (clone $orders)->whereDate('created_at', today())->count();
-        $onTheWay = (clone $orders)->where('status', Order::STATUS_SHIPPED)->count();
+        $onTheWay = (clone $orders)->where('status', Order::STATUS_OUT_FOR_DELIVERY)->count();
         $delivered = (clone $orders)->where('status', Order::STATUS_DELIVERED)->count();
-        $pending = (clone $orders)->whereIn('status', [Order::STATUS_CONFIRMED, Order::STATUS_PREPARING])->count();
+        $pending = (clone $orders)->whereIn('status', [Order::STATUS_READY_FOR_PICKUP, Order::STATUS_ASSIGNED])->count();
 
         return [
             Stat::make('طلبات اليوم', (string) $today)

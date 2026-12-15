@@ -80,6 +80,19 @@
                     </form>
                 @endauth
 
+                <button type="button" data-sound-toggle class="nav-action sound-toggle-btn" aria-label="تبديل المؤثرات الصوتية" title="كتم/تفعيل المؤثرات الصوتية">
+                    <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" class="sound-on-icon">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    </svg>
+                    <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" class="sound-off-icon hidden">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                    <span class="sr-only">المؤثرات</span>
+                </button>
+
                 <a href="{{ auth()->check() ? route('cart.index') : route('login') }}" class="nav-action cart-action">
                     <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                         <path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>
@@ -94,6 +107,25 @@
                         @endif
                     @endauth
                 </a>
+
+                @auth
+                    @php
+                        $unreadChatCount = \App\Models\Message::query()
+                            ->whereNull('read_at')
+                            ->where('sender_id', '!=', auth()->id())
+                            ->whereHas('conversation', fn ($q) => $q->forUser(auth()->user()))
+                            ->count();
+                    @endphp
+                    <button type="button" onclick="window.Livewire?.dispatch('open-chat-widget')" class="nav-action nav-chat-btn" aria-label="المحادثات">
+                        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                        </svg>
+                        <span>المحادثات</span>
+                        @if ($unreadChatCount > 0)
+                            <b>{{ $unreadChatCount > 99 ? '99+' : $unreadChatCount }}</b>
+                        @endif
+                    </button>
+                @endauth
             </div>
 
             <form action="{{ route('home') }}" method="GET" class="search-box mobile-search">
@@ -110,15 +142,28 @@
         </div>
     </header>
 
+    @if (session('status') || session('error'))
+        <div id="flash-toast"
+             role="status"
+             class="fixed left-1/2 top-4 z-[9999] flex w-[min(92vw,440px)] -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-bold shadow-xl backdrop-blur-md transition-all duration-300 {{ session('error') ? 'border-rose-200 bg-rose-600 text-white' : 'border-emerald-200 bg-emerald-800 text-white' }}">
+            <span>{{ session('error') ?? session('status') }}</span>
+            <button type="button"
+                    onclick="document.getElementById('flash-toast')?.remove()"
+                    class="grid size-6 shrink-0 place-items-center rounded-lg bg-white/15 text-xs text-white hover:bg-white/25"
+                    aria-label="إغلاق">✕</button>
+        </div>
+        <script>
+            setTimeout(() => {
+                const toast = document.getElementById('flash-toast');
+                if (!toast) return;
+                toast.style.opacity = '0';
+                toast.style.transform = 'translate(-50%, -12px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 4500);
+        </script>
+    @endif
+
     <main class="mx-auto max-w-7xl px-4 py-6 pb-24 lg:pb-10">
-        @if (session('status'))
-            <div class="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary-700">{{ session('status') }}</div>
-        @endif
-
-        @if (session('error'))
-            <div class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{{ session('error') }}</div>
-        @endif
-
         @yield('content')
     </main>
 
@@ -178,11 +223,11 @@
         </div>
     @endif
 
-    {{-- القائمة الجانبية --}}
-    <div id="side-menu" style="display:none" class="fixed inset-0 z-50">
-        <div class="absolute inset-0 bg-black/40" data-menu-close></div>
+    {{-- القائمة الجانبية السلسة --}}
+    <div id="side-menu" class="pointer-events-none fixed inset-0 z-50">
+        <div class="side-menu-backdrop fixed inset-0 bg-black/50 backdrop-blur-sm opacity-0 transition-opacity duration-300 ease-out" data-menu-close></div>
 
-        <aside class="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl">
+        <aside class="side-menu-panel fixed inset-y-0 start-0 z-10 flex w-80 max-w-[85vw] flex-col bg-white shadow-2xl">
             <div class="flex items-center justify-between border-b border-gray-100 px-4 py-4">
                 <span class="text-sm font-extrabold">القائمة</span>
                 <button type="button" data-menu-close class="grid size-8 place-items-center rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-600">
@@ -229,7 +274,7 @@
 
                     @if ($menuVendor)
                         @php
-                            $vendorPending = auth()->user()->vendorOrders()->where('status', 'pending')->count();
+                            $vendorPending = auth()->user()->vendorOrders()->where('status', \App\Models\Order::STATUS_PENDING_CONFIRMATION)->count();
                         @endphp
                         <a href="{{ route('filament.vendor.resources.orders.index') }}"
                            class="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
@@ -246,18 +291,26 @@
                         @endphp
                         <a href="{{ route('filament.company.resources.orders.index') }}"
                            class="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                            <span class="flex items-center gap-3"><span class="text-base">🚚</span> التوصيلات</span>
+                            <span class="flex items-center gap-3"><span class="text-base">🏢</span> التوصيلات</span>
                             @if ($companyPending > 0)
                                 <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">{{ $companyPending }}</span>
                             @endif
                         </a>
-                    @elseif ($menuDelivery?->is_active && auth()->user()->hasRole('delivery'))
+                    @endif
+
+                    @if ($menuDelivery?->is_active && auth()->user()->hasRole('delivery'))
                         @php
-                            $driverActive = \App\Models\Order::where('delivery_user_id', auth()->id())->whereIn('status', ['confirmed', 'preparing', 'shipped'])->count();
+                            $driverActive = \App\Models\Order::where('delivery_user_id', auth()->id())
+                                ->whereIn('status', [
+                                    \App\Models\Order::STATUS_READY_FOR_PICKUP,
+                                    \App\Models\Order::STATUS_ASSIGNED,
+                                    \App\Models\Order::STATUS_OUT_FOR_DELIVERY,
+                                ])
+                                ->count();
                         @endphp
                         <a href="{{ route('filament.delivery.resources.orders.index') }}"
                            class="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                            <span class="flex items-center gap-3"><span class="text-base">🚚</span> توصيلاتي</span>
+                            <span class="flex items-center gap-3"><span class="text-base">🚚</span> توصيلاتي (مندوب التوصيل)</span>
                             @if ($driverActive > 0)
                                 <span class="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">{{ $driverActive }}</span>
                             @endif
@@ -290,6 +343,11 @@
                         <span class="text-base">✨</span> حساب جديد
                     </a>
                 @endauth
+
+                <button type="button" data-sound-toggle class="mt-2 flex w-full items-center gap-3 rounded-xl border-t border-gray-100 px-3 py-2.5 pt-3 text-right text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                    <span class="text-base">🔊</span>
+                    <span>المؤثرات الصوتية</span>
+                </button>
             </nav>
 
             @auth
@@ -379,11 +437,21 @@
             <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/></svg>
             <span>المفضلة</span>
         </a>
+        @auth
+            <button type="button" onclick="window.Livewire?.dispatch('open-chat-widget')">
+                <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>المحادثات</span>
+            </button>
+        @endauth
         <a href="{{ auth()->check() ? route('profile.show') : route('login') }}" class="{{ request()->routeIs('profile.*') ? 'active' : '' }}">
             <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
             <span>حسابي</span>
         </a>
     </nav>
+
+    @auth
+        @livewire('chat-widget')
+    @endauth
 
     {{-- تنبيه صغير (إضافة للسلة بدون إعادة تحميل) --}}
     <div id="mini-toast" style="position:fixed;z-index:90;bottom:26px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.25s;background:#043b2d;color:#fff;padding:11px 18px;border-radius:13px;font-size:12px;font-weight:700;box-shadow:0 12px 30px rgba(4,59,45,.25);max-width:90vw;text-align:center"></div>
@@ -474,6 +542,7 @@
                             updateCartBadge(data.count || 0);
                             showToast(data.message || 'أُضيف إلى السلة');
                             flyToCart(button);
+                            window.SouqAudio?.playCartSound();
 
                             if (button) {
                                 button.classList.add('added');
@@ -525,6 +594,9 @@
                             setTimeout(() => button.classList.remove('heart-pop'), 450);
 
                             showToast(data.message || (data.favorited ? 'أُضيف إلى المفضلة' : 'أُزيل من المفضلة'));
+                            if (data.favorited) {
+                                window.SouqAudio?.playRatingSound();
+                            }
                         } else {
                             showToast(data.message || 'تعذّر تحديث المفضلة', true);
                         }

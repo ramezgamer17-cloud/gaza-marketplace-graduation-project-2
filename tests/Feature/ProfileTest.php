@@ -137,4 +137,54 @@ class ProfileTest extends TestCase
         $this->assertSame('driver', $user->deliveryProfile->type);
         $this->assertFalse($user->deliveryProfile->is_active);
     }
+
+    public function test_user_can_change_password_with_valid_current_password(): void
+    {
+        $user = User::factory()->create([
+            'password' => \Illuminate\Support\Facades\Hash::make('old-password-123'),
+        ]);
+
+        $this->actingAs($user)
+            ->put('/account/password', [
+                'current_password' => 'old-password-123',
+                'password' => 'new-password-456',
+                'password_confirmation' => 'new-password-456',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('new-password-456', $user->fresh()->password));
+    }
+
+    public function test_user_cannot_change_password_with_invalid_current_password(): void
+    {
+        $user = User::factory()->create([
+            'password' => \Illuminate\Support\Facades\Hash::make('old-password-123'),
+        ]);
+
+        $this->actingAs($user)
+            ->put('/account/password', [
+                'current_password' => 'wrong-current-password',
+                'password' => 'new-password-456',
+                'password_confirmation' => 'new-password-456',
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('old-password-123', $user->fresh()->password));
+    }
+
+    public function test_password_change_requires_confirmation_and_minimum_length(): void
+    {
+        $user = User::factory()->create([
+            'password' => \Illuminate\Support\Facades\Hash::make('old-password-123'),
+        ]);
+
+        $this->actingAs($user)
+            ->put('/account/password', [
+                'current_password' => 'old-password-123',
+                'password' => 'short',
+                'password_confirmation' => 'different',
+            ])
+            ->assertSessionHasErrors('password');
+    }
 }

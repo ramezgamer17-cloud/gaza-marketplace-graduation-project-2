@@ -23,11 +23,14 @@
             @foreach ($orders as $order)
                 @php
                     $colors = [
-                        'pending' => 'bg-amber-50 text-amber-700',
+                        'pending_confirmation' => 'bg-amber-50 text-amber-700',
                         'confirmed' => 'bg-sky-50 text-sky-700',
                         'preparing' => 'bg-sky-50 text-sky-700',
-                        'shipped' => 'bg-indigo-50 text-indigo-700',
+                        'ready_for_pickup' => 'bg-cyan-50 text-cyan-700',
+                        'assigned' => 'bg-indigo-50 text-indigo-700',
+                        'out_for_delivery' => 'bg-indigo-50 text-indigo-700',
                         'delivered' => 'bg-emerald-50 text-emerald-700',
+                        'delivery_failed' => 'bg-red-50 text-red-600',
                         'cancelled' => 'bg-red-50 text-red-600',
                     ];
                 @endphp

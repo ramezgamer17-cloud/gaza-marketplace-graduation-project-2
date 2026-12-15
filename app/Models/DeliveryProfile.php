@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Spatie\Permission\Models\Role;
 
 class DeliveryProfile extends Model
 {
@@ -27,6 +28,23 @@ class DeliveryProfile extends Model
         return [
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $profile): void {
+            $user = $profile->user;
+            if (! $user) {
+                return;
+            }
+
+            $roleName = $profile->type === self::TYPE_MANAGER ? 'delivery_manager' : 'delivery';
+            Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+
+            if ($profile->is_active && ! $user->hasRole($roleName)) {
+                $user->assignRole($roleName);
+            }
+        });
     }
 
     public function user(): BelongsTo

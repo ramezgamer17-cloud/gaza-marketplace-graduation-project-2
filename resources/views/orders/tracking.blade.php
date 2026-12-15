@@ -6,16 +6,18 @@
 
     @php
         $steps = [
-            'pending' => ['label' => 'تم إنشاء الطلب', 'icon' => '🧾', 'hint' => 'بانتظار تأكيد المتجر'],
+            'pending_confirmation' => ['label' => 'تم إنشاء الطلب', 'icon' => '🧾', 'hint' => 'بانتظار تأكيد المتجر'],
             'confirmed' => ['label' => 'تم تأكيد الطلب', 'icon' => '✅', 'hint' => 'المتجر استلم طلبك'],
             'preparing' => ['label' => 'قيد التجهيز عند البائع', 'icon' => '👨‍🍳', 'hint' => 'يتم تجهيز طلبك الآن'],
-            'ready' => ['label' => 'تم تجهيز الطلب', 'icon' => '📦', 'hint' => 'الطلب جاهز وبانتظار المندوب'],
-            'shipped' => ['label' => 'في الطريق إليك', 'icon' => '🚚', 'hint' => 'المندوب في طريقه للتوصيل'],
+            'ready_for_pickup' => ['label' => 'جاهز للاستلام', 'icon' => '📦', 'hint' => 'صاحب المحل جهّز الطلب بانتظار تأكيد مندوب التوصيل'],
+            'assigned' => ['label' => 'تم إسناد المندوب', 'icon' => '🛵', 'hint' => 'تم تعيين مندوب لاستلام الطلب'],
+            'out_for_delivery' => ['label' => 'في الطريق إليك', 'icon' => '🚚', 'hint' => 'المندوب في طريقه للتوصيل'],
             'delivered' => ['label' => 'تم التوصيل', 'icon' => '🏠', 'hint' => 'وصل طلبك بنجاح'],
         ];
 
         $status = $order->status;
         $isCancelled = $status === 'cancelled';
+        $isFailed = $status === 'delivery_failed';
         $keys = array_keys($steps);
         $currentIndex = array_search($status, $keys, true);
         $currentIndex = $currentIndex === false ? 0 : $currentIndex;
@@ -39,6 +41,10 @@
             @if ($isCancelled)
                 <div class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600">
                     تم إلغاء هذا الطلب.
+                </div>
+            @elseif ($isFailed)
+                <div class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600">
+                    تعذّر توصيل هذا الطلب. يرجى مراجعة المتجر أو الدعم.
                 </div>
             @else
                 <div class="mb-5 flex items-center justify-between gap-2">
@@ -73,6 +79,29 @@
                 <p>تاريخ إنشاء الطلب: <strong class="text-ink">{{ $order->created_at?->format('Y-m-d H:i') }}</strong></p>
                 <p class="mt-1">آخر تحديث: <strong class="text-ink" data-updated-at>{{ $order->updated_at?->format('Y-m-d H:i') }}</strong></p>
             </div>
+
+            @if ($order->status === \App\Models\Order::STATUS_DELIVERED && (int) $order->user_id === (int) auth()->id())
+                <div class="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                    @if ($order->customer_confirmed_at)
+                        <p class="text-xs font-extrabold text-emerald-800">
+                            ✓ تم استلام الطلب وتأكيد التسليم من قِبل الزبون ({{ $order->customer_confirmed_at->format('Y-m-d H:i') }})
+                        </p>
+                    @else
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p class="text-xs font-extrabold text-emerald-900">هل استلمت طلبك من المندوب؟</p>
+                                <p class="text-[11px] text-emerald-700">اضغط لتأكيد استلام الطلب وإغلاق دورة التوصيل.</p>
+                            </div>
+                            <form method="POST" action="{{ route('orders.confirm-receipt', $order) }}">
+                                @csrf
+                                <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-700">
+                                    تم تأكيد تسليم الطلب
+                                </button>
+                            </form>
+                        </div>
+                    @endif
+                </div>
+            @endif
         </section>
 
         {{-- بطاقة التوصيل --}}
@@ -96,6 +125,24 @@
                             @if ($order->deliveryUser->phone)
                                 <p class="flex justify-between"><span class="text-gray-500">جوال المندوب</span><a dir="ltr" href="tel:{{ $order->deliveryUser->phone }}" class="font-bold text-primary">{{ $order->deliveryUser->phone }}</a></p>
                             @endif
+                            @if ($order->status === \App\Models\Order::STATUS_OUT_FOR_DELIVERY)
+                                <button type="button"
+                                        onclick="window.Livewire?.dispatch('open-courier-chat', { orderId: {{ $order->id }} })"
+                                        class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-700">
+                                    <span>مراسلة المندوب الآن</span>
+                                </button>
+                            @endif
+                        @endif
+                        @if ($order->delivery_accepted_at)
+                            <div class="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700">
+                                <span class="inline-block size-2 rounded-full bg-emerald-500"></span>
+                                <span>تم قبول مهمة التوصيل وتأكيد الاستلام</span>
+                            </div>
+                        @else
+                            <div class="mt-2 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-700">
+                                <span class="inline-block size-2 rounded-full bg-amber-500"></span>
+                                <span>بانتظار تأكيد استلام التوصيل</span>
+                            </div>
                         @endif
                     </div>
                 @else
@@ -185,6 +232,7 @@
                 lastStatus = data.status;
                 render(data);
                 toast('تم تحديث حالة الطلب: ' + data.label);
+                window.SouqAudio?.playNotificationSound();
 
                 if (data.driver) {
                     const block = document.querySelector('[data-driver-name]');

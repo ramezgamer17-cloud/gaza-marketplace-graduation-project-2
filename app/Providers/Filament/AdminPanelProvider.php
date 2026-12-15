@@ -2,7 +2,7 @@
 
 namespace App\Providers\Filament;
 
-use Filament\Http\Middleware\Authenticate;
+use App\Http\Middleware\FilamentAuthenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -35,8 +35,9 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
             ->profile()
+            ->darkMode(true)
+            ->viteTheme('resources/css/filament/theme.css')
             ->databaseNotifications()
             ->brandName('سوق غزة — لوحة التحكم')
             ->font(
@@ -44,7 +45,8 @@ class AdminPanelProvider extends PanelProvider
                 url: 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap',
             )
             ->colors([
-                'primary' => Color::Emerald,
+                'primary' => Color::Teal,
+                'gray' => Color::Slate,
             ])
             ->navigationGroups([
                 'الطلبات',
@@ -79,7 +81,7 @@ class AdminPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
-                Authenticate::class,
+                FilamentAuthenticate::class,
             ]);
     }
 }

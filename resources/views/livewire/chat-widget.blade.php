@@ -1,0 +1,275 @@
+<div class="{{ $embedded ? 'w-full' : '' }} font-sans" dir="rtl">
+    @auth
+        {{-- Chat Panel / Drawer (Dark high-contrast theme) --}}
+        @if ($isOpen || $embedded)
+            <div wire:poll.3s
+                 class="{{ $embedded
+                    ? 'grid h-[640px] overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-lg md:grid-cols-3'
+                    : 'fixed inset-x-3 bottom-16 top-16 z-[80] grid overflow-hidden rounded-3xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl md:inset-x-auto md:bottom-auto md:left-5 md:top-20 md:h-[540px] md:w-[760px] md:grid-cols-3' }}">
+
+                {{-- Sidebar: Conversations & User Search --}}
+                <aside class="flex flex-col border-b border-slate-800 bg-slate-950/90 md:border-b-0 md:border-e md:border-slate-800 {{ $activeConversationId && ! $embedded ? 'hidden md:flex' : 'flex' }}">
+                    <div class="flex items-center justify-between border-b border-slate-800 px-3.5 py-3">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-white">الرسائل</h3>
+                            <p class="text-[10px] text-slate-400">تحديث مباشر</p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" wire:click="openSupportChat" class="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-300 transition hover:bg-emerald-500/30">
+                                الدعم
+                            </button>
+                            @if (! $embedded)
+                                <button type="button" wire:click="closeWidget" class="grid size-7 place-items-center rounded-lg bg-slate-800 text-xs font-bold text-slate-200 hover:bg-slate-700">
+                                    ✕
+                                </button>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- Search users/stores to start chat (Admin excluded; use Support button) --}}
+                    <div class="border-b border-slate-800 p-2.5">
+                        <input type="text"
+                               wire:model.live.debounce.300ms="userSearch"
+                               placeholder="ابحث عن مستخدم أو متجر..."
+                               class="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
+
+                        @if ($this->searchedUsers->isNotEmpty())
+                            <div class="mt-1.5 space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-lg">
+                                @foreach ($this->searchedUsers as $foundUser)
+                                    @php
+                                        $badges = [];
+                                        if ($foundUser->hasRole('admin')) {
+                                            $badges[] = 'مدير النظام · دعم الإدارة';
+                                        }
+                                        if ($foundUser->vendorProfile) {
+                                            $badges[] = 'متجر: ' . $foundUser->vendorProfile->store_name;
+                                        }
+                                        if ($foundUser->deliveryProfile?->is_active && $foundUser->deliveryProfile->type === 'driver') {
+                                            $badges[] = 'مندوب توصيل';
+                                        } elseif ($foundUser->deliveryProfile?->is_active && $foundUser->deliveryProfile->type === 'manager') {
+                                            $badges[] = 'مدير شركة توصيل';
+                                        }
+                                        $foundSubtitle = $badges !== [] ? implode(' · ', $badges) : 'مستخدم';
+                                    @endphp
+                                    <button type="button"
+                                            wire:click="startUserChat({{ $foundUser->id }})"
+                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-right text-xs text-slate-100 hover:bg-slate-800">
+                                        <div class="min-w-0 flex-1">
+                                            <p class="truncate font-bold text-white">{{ $foundUser->name }}</p>
+                                            <p class="truncate text-[10px] text-slate-400">{{ $foundSubtitle }}</p>
+                                        </div>
+                                        <span class="shrink-0 text-[10px] font-bold text-emerald-400">مراسلة</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Channel Filter --}}
+                    <div class="flex gap-1 overflow-x-auto border-b border-slate-800 px-2.5 py-2 text-[10px] font-bold">
+                        @foreach (['all' => 'الكل', 'user_vendor' => 'متاجر', 'user_courier' => 'توصيل', 'user_user' => 'أشخاص', 'admin_support' => 'الدعم'] as $key => $label)
+                            <button type="button"
+                                    wire:click="$set('channelFilter', '{{ $key }}')"
+                                    class="shrink-0 rounded-full px-2.5 py-1 transition {{ $channelFilter === $key ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700' }}">
+                                {{ $label }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    {{-- Conversation List --}}
+                    <div class="flex-1 overflow-y-auto p-2 space-y-1">
+                        @forelse ($this->conversations as $conv)
+                            @php
+                                $other = $conv->otherParticipant(auth()->user());
+                                $displayName = $other?->name ?? 'محادثة #' . $conv->id;
+                                $channelLabel = \App\Models\Conversation::channelLabels()[$conv->channel_type] ?? $conv->channel_type;
+                                $otherBadges = [];
+                                if ($other?->hasRole('admin')) {
+                                    $otherBadges[] = 'مدير النظام · دعم الإدارة';
+                                }
+                                if ($other?->vendorProfile) {
+                                    $otherBadges[] = 'متجر: ' . $other->vendorProfile->store_name;
+                                }
+                                if ($other?->deliveryProfile?->is_active && $other->deliveryProfile->type === 'driver') {
+                                    $otherBadges[] = 'مندوب توصيل';
+                                } elseif ($other?->deliveryProfile?->is_active && $other->deliveryProfile->type === 'manager') {
+                                    $otherBadges[] = 'مدير شركة توصيل';
+                                }
+                                $workSubtitle = $otherBadges !== [] ? implode(' · ', $otherBadges) : $channelLabel;
+                                $isSelected = (int) $activeConversationId === (int) $conv->id;
+                            @endphp
+                            <button type="button"
+                                    wire:click="selectConversation({{ $conv->id }})"
+                                    class="flex w-full items-center gap-2.5 rounded-2xl p-2.5 text-right transition {{ $isSelected ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-900 text-slate-100 hover:bg-slate-800' }}">
+                                <span class="grid size-9 shrink-0 place-items-center rounded-xl text-xs font-extrabold {{ $isSelected ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300' }}">
+                                    {{ mb_substr($displayName, 0, 1) }}
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <p class="truncate text-xs font-bold text-white">{{ $displayName }}</p>
+                                        @if ($conv->unread_count > 0)
+                                            <span class="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-slate-900">{{ $conv->unread_count }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="mt-0.5 flex items-center justify-between text-[10px] {{ $isSelected ? 'text-white/80' : 'text-slate-400' }}">
+                                        <span class="truncate">{{ $workSubtitle }} @if($conv->order) · {{ $conv->order->order_number }} @endif</span>
+                                        @if ($conv->is_archived)
+                                            <span>مؤرشفة</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </button>
+                        @empty
+                            <p class="py-10 text-center text-xs text-slate-400">لا توجد محادثات بعد.</p>
+                        @endforelse
+                    </div>
+                </aside>
+
+                {{-- Active Conversation Pane --}}
+                <section class="flex flex-col bg-slate-900 md:col-span-2 {{ ! $activeConversationId && ! $embedded ? 'hidden md:flex' : 'flex' }}">
+                    @if ($this->activeConversation)
+                        @php
+                            $conv = $this->activeConversation;
+                            $other = $conv->otherParticipant(auth()->user());
+                            $peerName = $other?->name ?? 'مستخدم';
+                            $peerStore = $other?->vendorProfile;
+                            $isPeerAdmin = (bool) $other?->hasRole('admin');
+                            $isPeerDriver = (bool) ($other?->deliveryProfile?->is_active && $other->deliveryProfile->type === 'driver');
+                            $isPeerManager = (bool) ($other?->deliveryProfile?->is_active && $other->deliveryProfile->type === 'manager');
+                            $isCourierViewer = $conv->channel_type === \App\Models\Conversation::CHANNEL_USER_COURIER
+                                && $conv->order
+                                && (int) $conv->order->delivery_user_id === (int) auth()->id();
+                            $customerPhone = $conv->order?->customer?->phone;
+                            $canSend = $conv->canSendMessage(auth()->user());
+                        @endphp
+
+                        <header class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+                            <div class="flex items-center gap-2.5">
+                                @if (! $embedded)
+                                    <button type="button" wire:click="$set('activeConversationId', null)" class="rounded-lg bg-slate-800 px-2 py-1 text-xs font-bold text-slate-200 md:hidden">
+                                        →
+                                    </button>
+                                @endif
+                                <div>
+                                    @if ($other)
+                                        <a href="{{ route('users.show', $other) }}" class="text-sm font-extrabold text-white no-underline hover:text-emerald-400">
+                                            {{ $peerName }}
+                                        </a>
+                                    @else
+                                        <h4 class="text-sm font-extrabold text-white">{{ $peerName }}</h4>
+                                    @endif
+                                    <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                                        @if ($isPeerAdmin)
+                                            <span class="rounded bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-300">مدير النظام · دعم الإدارة</span>
+                                        @endif
+                                        @if ($peerStore)
+                                            <a href="{{ route('stores.show', $peerStore) }}" class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-bold text-emerald-300 no-underline hover:bg-emerald-500/25">
+                                                متجر: {{ $peerStore->store_name }}
+                                            </a>
+                                        @endif
+                                        @if ($isPeerDriver)
+                                            <span class="rounded bg-sky-500/15 px-1.5 py-0.5 font-bold text-sky-300">مندوب توصيل</span>
+                                        @elseif ($isPeerManager)
+                                            <span class="rounded bg-indigo-500/15 px-1.5 py-0.5 font-bold text-indigo-300">مدير شركة توصيل</span>
+                                        @endif
+                                        @if (! $isPeerAdmin && ! $peerStore && ! $isPeerDriver && ! $isPeerManager)
+                                            <span>مستخدم</span>
+                                        @endif
+                                        @if ($conv->order) <span>· طلب {{ $conv->order->order_number }}</span> @endif
+                                    </p>
+                                </div>
+                            </div>
+
+                            @if (! $embedded)
+                                <button type="button" wire:click="closeWidget" class="hidden size-7 place-items-center rounded-lg bg-slate-800 text-xs font-bold text-slate-200 hover:bg-slate-700 md:grid">
+                                    ✕
+                                </button>
+                            @endif
+                        </header>
+
+                        {{-- Courier Customer Phone Banner --}}
+                        @if ($isCourierViewer && $customerPhone)
+                            <div class="flex items-center justify-between bg-sky-950/60 px-4 py-2 text-xs text-sky-200">
+                                <span class="font-bold">رقم جوال الزبون للتنسيق:</span>
+                                <a href="tel:{{ $customerPhone }}" dir="ltr" class="rounded-lg bg-sky-600 px-2.5 py-1 font-extrabold text-white">
+                                    {{ $customerPhone }}
+                                </a>
+                            </div>
+                        @endif
+
+                        {{-- Messages --}}
+                        <div class="flex-1 space-y-2.5 overflow-y-auto bg-slate-900 p-4" id="chat-messages-scroll">
+                            @forelse ($conv->messages as $msg)
+                                @php
+                                    $mine = (int) $msg->sender_id === (int) auth()->id();
+                                    $attachmentUrl = $msg->attachmentUrl();
+                                @endphp
+                                <div class="flex {{ $mine ? 'justify-start' : 'justify-end' }}">
+                                    <div class="max-w-[78%] rounded-2xl px-3.5 py-2 text-xs leading-5 {{ $mine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-slate-800 text-slate-100 rounded-bl-sm' }}">
+                                        @if ($attachmentUrl)
+                                            <a href="{{ $attachmentUrl }}" target="_blank" rel="noopener noreferrer" class="mb-1.5 block overflow-hidden rounded-xl border border-white/15">
+                                                <img src="{{ $attachmentUrl }}" alt="مرفق صورة" class="max-h-52 w-full object-cover">
+                                            </a>
+                                        @endif
+                                        @if ($msg->body)
+                                            <p class="whitespace-pre-line text-white">{{ $msg->body }}</p>
+                                        @endif
+                                        <span class="mt-1 block text-[9px] text-white/70" dir="ltr">
+                                            {{ $msg->created_at?->format('H:i') }}
+                                        </span>
+                                    </div>
+                                </div>
+                            @empty
+                                <p class="py-12 text-center text-xs text-slate-400">ابدأ المحادثة الآن...</p>
+                            @endforelse
+                        </div>
+
+                        @if ($errorNotice)
+                            <div class="bg-rose-950/70 px-4 py-2 text-xs font-bold text-rose-300">{{ $errorNotice }}</div>
+                        @endif
+
+                        @error('attachment')
+                            <div class="bg-rose-950/70 px-4 py-2 text-xs font-bold text-rose-300">{{ $message }}</div>
+                        @enderror
+
+                        {{-- Composer or Archived Notice --}}
+                        @if ($canSend)
+                            @if ($attachment)
+                                <div class="flex items-center justify-between border-t border-slate-800 bg-slate-950/80 px-3 py-2 text-[11px] text-emerald-300">
+                                    <span class="truncate">صورة مرفقة جاهزة للإرسال: {{ $attachment->getClientOriginalName() }}</span>
+                                    <button type="button" wire:click="$set('attachment', null)" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-rose-300 hover:bg-slate-700">إزالة</button>
+                                </div>
+                            @endif
+                            <form wire:submit="sendMessage" class="flex items-center gap-2 border-t border-slate-800 bg-slate-950/60 p-3">
+                                <label class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-700 bg-slate-800 text-slate-300 transition hover:border-emerald-500 hover:text-emerald-300" title="إرفاق لقطة شاشة (أقل من 1MB)">
+                                    <input type="file" wire:model="attachment" accept="image/*" class="hidden">
+                                    <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                        <circle cx="8.5" cy="8.5" r="1.5"/>
+                                        <polyline points="21 15 16 10 5 21"/>
+                                    </svg>
+                                </label>
+                                <input type="text"
+                                       wire:model="messageBody"
+                                       placeholder="اكتب رسالتك هنا أو أرفق صورة..."
+                                       class="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
+                                <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-500">
+                                    إرسال
+                                </button>
+                            </form>
+                        @else
+                            <div class="border-t border-slate-800 bg-amber-950/40 px-4 py-3 text-center text-xs font-bold text-amber-300">
+                                هذه المحادثة مؤرشفة ومغلقة لأن حالة الطلب لم تعد «في الطريق».
+                            </div>
+                        @endif
+                    @else
+                        <div class="flex flex-1 flex-col items-center justify-center p-6 text-center text-slate-400">
+                            <p class="text-sm font-bold text-white">اختر محادثة أو ابدأ محادثة جديدة</p>
+                            <p class="mt-1 text-xs text-slate-400">يمكنك مراسلة المتاجر، المستخدمين، المندوب أثناء التوصيل، أو دعم الإدارة.</p>
+                        </div>
+                    @endif
+                </section>
+            </div>
+        @endif
+    @endauth
+</div>

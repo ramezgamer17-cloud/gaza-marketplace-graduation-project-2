@@ -1,0 +1,38 @@
+@import '../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../app/Filament/**/*';
+@source '../../../resources/views/filament/**/*';
+
+/* Bespoke Souq Gaza Filament v4 Theme + Smooth Dark/Light Mode Transitions */
+html,
+body,
+.fi-body,
+.fi-sidebar,
+.fi-topbar,
+.fi-main,
+.fi-section,
+.fi-ta-ctn,
+.fi-wi-stats-overview-stat,
+.fi-dropdown-panel,
+.fi-modal-window {
+    transition-property: color, background-color, border-color, fill, stroke, box-shadow;
+    transition-duration: 300ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.fi-topbar {
+    backdrop-filter: blur(10px);
+}
+
+.fi-sidebar {
+    border-inline-end: 1px solid rgba(15, 118, 110, 0.12);
+}
+
+.dark .fi-sidebar {
+    border-inline-end-color: rgba(45, 212, 191, 0.14);
+}
+
+.fi-wi-stats-overview-stat,
+.fi-section {
+    border-radius: 1rem;
+}

@@ -41,6 +41,9 @@
 
             <div class="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold">
                 <span class="rounded-lg bg-primary/10 px-2.5 py-1 text-primary">{{ $products->count() }} منتج</span>
+                @if ($vendorProfile->isCatalogOnly())
+                    <span class="rounded-lg bg-amber-100 px-2.5 py-1 text-amber-800">وضع العرض فقط (الطلب المباشر غير متاح)</span>
+                @endif
                 @if ($vendorProfile->phone)
                     <a href="tel:{{ $vendorProfile->phone }}" class="rounded-lg bg-gray-100 px-2.5 py-1 text-gray-600" dir="ltr">{{ $vendorProfile->phone }}</a>
                 @endif
@@ -68,23 +71,36 @@
                     @endguest
                 </div>
 
-                {{-- المفضلة --}}
-                @auth
-                    <form method="POST" action="{{ route('stores.favorite', $vendorProfile) }}" data-favorite-form>
-                        @csrf
-                        <button type="submit" class="btn-ghost {{ $isFavorited ? 'is-fav' : '' }}" data-favorite-btn>
-                            <svg width="16" height="16" fill="{{ $isFavorited ? 'currentColor' : 'none' }}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                <path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/>
-                            </svg>
-                            <span data-favorite-label>{{ $isFavorited ? 'في المفضلة' : 'أضف للمفضلة' }}</span>
-                        </button>
-                    </form>
-                @else
-                    <a href="{{ route('login') }}" class="btn-ghost">
-                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-                        أضف للمفضلة
-                    </a>
-                @endauth
+                {{-- المفضلة والمراسلة --}}
+                <div class="flex flex-wrap items-center gap-2">
+                    @auth
+                        @if ((int) auth()->id() !== (int) $vendorProfile->user_id)
+                            <button type="button"
+                                    onclick="window.Livewire?.dispatch('open-vendor-chat', { vendorId: {{ $vendorProfile->user_id }} })"
+                                    class="btn-ghost">
+                                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                                </svg>
+                                <span>مراسلة المتجر</span>
+                            </button>
+                        @endif
+
+                        <form method="POST" action="{{ route('stores.favorite', $vendorProfile) }}" data-favorite-form>
+                            @csrf
+                            <button type="submit" class="btn-ghost {{ $isFavorited ? 'is-fav' : '' }}" data-favorite-btn>
+                                <svg width="16" height="16" fill="{{ $isFavorited ? 'currentColor' : 'none' }}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/>
+                                </svg>
+                                <span data-favorite-label>{{ $isFavorited ? 'في المفضلة' : 'أضف للمفضلة' }}</span>
+                            </button>
+                        </form>
+                    @else
+                        <a href="{{ route('login') }}" class="btn-ghost">
+                            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                            أضف للمفضلة
+                        </a>
+                    @endauth
+                </div>
             </div>
         </div>
     </section>
@@ -169,6 +185,9 @@
                     btn.querySelector('[data-favorite-label]').textContent = data.favorited ? 'في المفضلة' : 'أضف للمفضلة';
                     btn.querySelector('svg').setAttribute('fill', data.favorited ? 'currentColor' : 'none');
                     toast(data.message);
+                    if (data.favorited) {
+                        window.SouqAudio?.playRatingSound();
+                    }
                 });
             });
 
@@ -194,6 +213,7 @@
                     document.querySelector('[data-rating-average]').textContent = Number(data.average).toFixed(1);
                     document.querySelector('[data-rating-count]').textContent = data.count;
                     toast(data.message);
+                    window.SouqAudio?.playRatingSound();
                 });
             });
         })();

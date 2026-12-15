@@ -47,6 +47,7 @@ class VendorProfile extends Model
         'longitude',
         'delivery_fee',
         'delivery_time',
+        'is_delivery_enabled',
         'is_active',
         'is_featured',
     ];
@@ -57,15 +58,40 @@ class VendorProfile extends Model
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
             'delivery_fee' => 'decimal:2',
+            'is_delivery_enabled' => 'boolean',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
         ];
+    }
+
+    public function isCatalogOnly(): bool
+    {
+        return ! ($this->is_delivery_enabled ?? true);
     }
 
     protected static function booted(): void
     {
         static::creating(function (VendorProfile $profile) {
             $profile->slug ??= Slug::make($profile->store_name);
+        });
+
+        static::saving(function (VendorProfile $profile): void {
+            if ($profile->exists
+                && $profile->isDirty('store_type')
+                && $profile->getOriginal('store_type') !== $profile->store_type
+                && ! (auth()->check() && auth()->user()->hasRole('admin'))) {
+                $profile->is_active = false;
+            }
+
+            $media = app(\App\Services\MediaOptimizationService::class);
+
+            if ($profile->isDirty('logo') && $profile->logo) {
+                $profile->logo = $media->convertStoredImageToWebp($profile->logo);
+            }
+
+            if ($profile->isDirty('cover') && $profile->cover) {
+                $profile->cover = $media->convertStoredImageToWebp($profile->cover);
+            }
         });
     }
 

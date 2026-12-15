@@ -4,6 +4,7 @@ namespace App\Filament\Vendor\Widgets;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\VendorPurchase;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -24,10 +25,16 @@ class VendorStats extends StatsOverviewWidget
         $orders = Order::where('vendor_id', $vendorId);
 
         $sales = (float) (clone $orders)
-            ->whereIn('status', [Order::STATUS_DELIVERED, Order::STATUS_SHIPPED])
+            ->whereIn('status', [Order::STATUS_DELIVERED, Order::STATUS_OUT_FOR_DELIVERY])
             ->sum('total');
 
-        $pending = (clone $orders)->where('status', Order::STATUS_PENDING)->count();
+        $pending = (clone $orders)->where('status', Order::STATUS_PENDING_CONFIRMATION)->count();
+        $inventoryValue = (float) (clone $products)
+            ->selectRaw('COALESCE(SUM(stock * COALESCE(cost_price, 0)), 0) as val')
+            ->value('val');
+        $openPurchases = VendorPurchase::where('vendor_id', $vendorId)
+            ->whereIn('status', [VendorPurchase::STATUS_ORDERED, VendorPurchase::STATUS_PARTIALLY_RECEIVED])
+            ->count();
 
         return [
             Stat::make('منتجاتي', (string) (clone $products)->count())
@@ -46,7 +53,7 @@ class VendorStats extends StatsOverviewWidget
                 ->color($pending > 0 ? 'warning' : 'gray'),
 
             Stat::make('مبيعاتي', \App\Support\Money::format($sales))
-                ->description('من الطلبات المُسلّمة والمشحونة')
+                ->description('قيمة المخزون: ' . \App\Support\Money::format($inventoryValue) . ' · مشتريات قيد الاستلام: ' . $openPurchases)
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->color('info'),
         ];

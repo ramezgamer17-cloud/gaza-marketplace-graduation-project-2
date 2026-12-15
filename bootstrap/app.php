@@ -11,7 +11,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectUsersTo(fn ($request) => \App\Support\RoleHome::url($request->user()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

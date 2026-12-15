@@ -46,12 +46,11 @@
                 @csrf
 
                 {{-- نوع الحساب --}}
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-2 gap-2">
                     @php
                         $types = [
                             ['value' => 'customer', 'title' => 'زبون', 'desc' => 'أشتري', 'icon' => 'M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z'],
                             ['value' => 'vendor', 'title' => 'بائع', 'desc' => 'أفتح متجرًا', 'icon' => 'M13.5 21v-7.5a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349M3.75 21V9.349m0 0a3.001 3.001 0 0 0 3.75-.615A2.993 2.993 0 0 0 9.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 0 0 2.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 0 0 3.75.614m-16.5 0a3.004 3.004 0 0 1-.621-4.72l1.189-1.19A1.5 1.5 0 0 1 5.378 3h13.243a1.5 1.5 0 0 1 1.06.44l1.19 1.189a3 3 0 0 1-.621 4.72M6.75 18h3.75a.75.75 0 0 0 .75-.75V13.5a.75.75 0 0 0-.75-.75H6.75a.75.75 0 0 0-.75.75v3.75c0 .414.336.75.75.75Z'],
-                            ['value' => 'delivery', 'title' => 'توصيل', 'desc' => 'أوصّل الطلبات', 'icon' => 'M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12'],
                         ];
                     @endphp
 
@@ -169,50 +168,9 @@
                     </p>
                 </div>
 
-                {{-- حقول التوصيل --}}
-                <div id="delivery-fields" class="hidden space-y-3 rounded-2xl border border-secondary/20 bg-secondary-50/60 p-3">
-                    <p class="text-xs font-bold text-secondary-700">بيانات التوصيل</p>
-
-                    <div class="grid grid-cols-2 gap-2">
-                        <label class="cursor-pointer">
-                            <input type="radio" name="delivery_type" value="driver" class="peer sr-only"
-                                   @checked(old('delivery_type', 'driver') === 'driver')>
-                            <span class="block rounded-xl border-2 border-gray-100 bg-white px-3 py-2.5 text-center text-xs font-bold text-ink transition peer-checked:border-secondary peer-checked:bg-secondary/10">
-                                مندوب توصيل
-                            </span>
-                        </label>
-
-                        <label class="cursor-pointer">
-                            <input type="radio" name="delivery_type" value="manager" class="peer sr-only"
-                                   @checked(old('delivery_type') === 'manager')>
-                            <span class="block rounded-xl border-2 border-gray-100 bg-white px-3 py-2.5 text-center text-xs font-bold text-ink transition peer-checked:border-secondary peer-checked:bg-secondary/10">
-                                مدير شركة توصيل
-                            </span>
-                        </label>
-                    </div>
-
-                    <div id="company-select-wrap">
-                        <label for="company_id" class="mb-1 block text-xs font-semibold text-gray-600">شركة التوصيل</label>
-                        <select id="company_id" name="company_id"
-                                class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
-                            <option value="">بدون شركة (مستقل)</option>
-                            @foreach ($companies as $company)
-                                <option value="{{ $company->id }}" @selected((string) old('company_id') === (string) $company->id)>{{ $company->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div id="company-name-wrap" class="hidden">
-                        <label for="company_name" class="mb-1 block text-xs font-semibold text-gray-600">اسم شركتك <span class="text-red-500">*</span></label>
-                        <input id="company_name" name="company_name" value="{{ old('company_name') }}"
-                               placeholder="مثال: توصيل غزة السريع"
-                               class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
-                    </div>
-
-                    <p class="rounded-lg bg-white px-3 py-2 text-[11px] text-gray-500">
-                        يكفي تحديد منطقة العمل. يُفعّل الحساب بعد موافقة الإدارة.
-                    </p>
-                </div>
+                <p class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                    للتسجيل كمندوب توصيل أو مدير شركة توصيل، أنشئ حسابك أولاً ثم قدّم طلب ترقية مع التوثيق من صفحة <span class="font-bold text-primary">حسابي</span>.
+                </p>
 
                 <button type="submit"
                         class="w-full rounded-xl bg-primary py-3 text-sm font-bold text-white transition hover:bg-primary-600">

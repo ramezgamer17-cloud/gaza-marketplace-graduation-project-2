@@ -8,6 +8,7 @@
     $favoriteIds = $favoriteIds ?? (auth()->check() ? auth()->user()->favorites()->pluck('product_id')->all() : []);
     $isFavorite = in_array($product->id, $favoriteIds, true);
     $large = $large ?? false;
+    $catalogOnly = $store?->isCatalogOnly() ?? false;
 @endphp
 
 <article class="product-card {{ $large ? 'product-card-large' : '' }}">
@@ -22,6 +23,7 @@
                 data-store="{{ $store?->store_name }}"
                 data-store-url="{{ $store ? route('stores.show', $store) : '' }}"
                 data-add-url="{{ route('cart.add', $product) }}"
+                data-catalog-only="{{ $catalogOnly ? '1' : '0' }}"
                 data-authed="{{ auth()->check() ? '1' : '0' }}">
 
             @if ($imageUrl)
@@ -65,24 +67,30 @@
                 @endif
             </div>
 
-            @auth
-                <form method="POST" action="{{ route('cart.add', $product) }}" style="margin:0">
-                    @csrf
-                    <button type="submit" class="add-button">
+            @if ($catalogOnly)
+                <a href="{{ $store ? route('stores.show', $store) : '#' }}" class="add-button" style="text-decoration:none;background:#f1f5f9;color:#475569">
+                    <span>عرض فقط</span>
+                </a>
+            @else
+                @auth
+                    <form method="POST" action="{{ route('cart.add', $product) }}" style="margin:0">
+                        @csrf
+                        <button type="submit" class="add-button">
+                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path d="M12 5v14M5 12h14"/>
+                            </svg>
+                            <span>أضف للسلة</span>
+                        </button>
+                    </form>
+                @else
+                    <a href="{{ route('login') }}" class="add-button" style="text-decoration:none">
                         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path d="M12 5v14M5 12h14"/>
                         </svg>
                         <span>أضف للسلة</span>
-                    </button>
-                </form>
-            @else
-                <a href="{{ route('login') }}" class="add-button" style="text-decoration:none">
-                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path d="M12 5v14M5 12h14"/>
-                    </svg>
-                    <span>أضف للسلة</span>
-                </a>
-            @endauth
+                    </a>
+                @endauth
+            @endif
         </div>
     </div>
 </article>

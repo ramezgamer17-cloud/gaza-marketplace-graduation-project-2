@@ -13,20 +13,32 @@ class Order extends Model
 {
     use HasFactory;
 
-    public const STATUS_PENDING = 'pending';
+    // مسار تجهيز التاجر (Vendor Fulfillment Pipeline)
+    public const STATUS_PENDING_CONFIRMATION = 'pending_confirmation';
 
     public const STATUS_CONFIRMED = 'confirmed';
 
     public const STATUS_PREPARING = 'preparing';
 
-    /** الطلب جاهز للتوصيل بعد تجهيزه من البائع. */
-    public const STATUS_READY = 'ready';
+    public const STATUS_READY_FOR_PICKUP = 'ready_for_pickup';
 
-    public const STATUS_SHIPPED = 'shipped';
+    // مسار التوصيل للمندوب (Courier Delivery Pipeline)
+    public const STATUS_ASSIGNED = 'assigned';
+
+    public const STATUS_OUT_FOR_DELIVERY = 'out_for_delivery';
 
     public const STATUS_DELIVERED = 'delivered';
 
+    public const STATUS_DELIVERY_FAILED = 'delivery_failed';
+
     public const STATUS_CANCELLED = 'cancelled';
+
+    // ثوابت متوافقة مع الإصدارات والاختبارات السابقة
+    public const STATUS_PENDING = self::STATUS_PENDING_CONFIRMATION;
+
+    public const STATUS_READY = self::STATUS_READY_FOR_PICKUP;
+
+    public const STATUS_SHIPPED = self::STATUS_OUT_FOR_DELIVERY;
 
     protected $fillable = [
         'order_number',
@@ -35,6 +47,11 @@ class Order extends Model
         'delivery_user_id',
         'delivery_company_id',
         'delivery_zone_id',
+        'rejected_delivery_company_ids',
+        'rejected_delivery_driver_ids',
+        'delivery_accepted_at',
+        'customer_confirmed_at',
+        'delivery_rejection_reason',
         'status',
         'payment_method',
         'payment_status',
@@ -58,6 +75,10 @@ class Order extends Model
             'subtotal' => 'decimal:2',
             'delivery_fee' => 'decimal:2',
             'total' => 'decimal:2',
+            'rejected_delivery_company_ids' => 'array',
+            'rejected_delivery_driver_ids' => 'array',
+            'delivery_accepted_at' => 'datetime',
+            'customer_confirmed_at' => 'datetime',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
@@ -68,6 +89,7 @@ class Order extends Model
         // رقم مؤقت قصير يمنع التعارض، ثم يتحول إلى رقم تسلسلي دائم بعد الحفظ
         static::creating(function (Order $order) {
             $order->order_number ??= 'TMP-'.Str::lower(Str::random(12));
+            $order->status ??= self::STATUS_PENDING_CONFIRMATION;
         });
 
         static::updated(function (Order $order) {
@@ -82,6 +104,22 @@ class Order extends Model
                     $driver->notify(new \App\Notifications\OrderAssignedToDriver($order));
                 }
             }
+
+            // أرشفة محادثة التوصيل تلقائيًا بمجرد انتهاء التوصيل أو إلغاء الطلب
+            if ($order->wasChanged('status') && in_array($order->status, [
+                self::STATUS_DELIVERED,
+                self::STATUS_DELIVERY_FAILED,
+                self::STATUS_CANCELLED,
+            ], true)) {
+                Conversation::query()
+                    ->where('order_id', $order->id)
+                    ->where('channel_type', Conversation::CHANNEL_USER_COURIER)
+                    ->where('is_archived', false)
+                    ->update([
+                        'is_archived' => true,
+                        'archived_at' => now(),
+                    ]);
+            }
         });
 
         static::created(function (Order $order) {
@@ -93,12 +131,69 @@ class Order extends Model
         });
     }
 
-    /**
-     * رقم الفاتورة النهائي: INV-000001 (فريد لكل طلب وقابل للبحث).
-     */
     public static function formatInvoiceNumber(int $id): string
     {
         return 'INV-'.str_pad((string) $id, 6, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * حالات تجهيز المتجر فقط (ممنوع على البائع تجاوزها لمراحل التوصيل).
+     *
+     * @return array<string, string>
+     */
+    public static function vendorStatuses(): array
+    {
+        return [
+            self::STATUS_PENDING_CONFIRMATION => 'بانتظار تأكيد المتجر',
+            self::STATUS_CONFIRMED => 'تم تأكيد الطلب',
+            self::STATUS_PREPARING => 'قيد التحضير',
+            self::STATUS_READY_FOR_PICKUP => 'جاهز للاستلام',
+            self::STATUS_CANCELLED => 'ملغي',
+        ];
+    }
+
+    /**
+     * حالات التوصيل المسموحة للمندوب فقط.
+     *
+     * @return array<string, string>
+     */
+    public static function courierStatuses(): array
+    {
+        return [
+            self::STATUS_ASSIGNED => 'مُسند للمندوب',
+            self::STATUS_OUT_FOR_DELIVERY => 'في الطريق للتوصيل',
+            self::STATUS_DELIVERED => 'تم التوصيل',
+            self::STATUS_DELIVERY_FAILED => 'تعذر التوصيل',
+        ];
+    }
+
+    /**
+     * حالات التحكم المسموح بها للمندوب داخل نماذج التحديث.
+     *
+     * @return array<string, string>
+     */
+    public static function courierActionableStatuses(): array
+    {
+        return [
+            self::STATUS_OUT_FOR_DELIVERY => 'في الطريق للتوصيل',
+            self::STATUS_DELIVERED => 'تم التوصيل',
+            self::STATUS_DELIVERY_FAILED => 'تعذر التوصيل',
+        ];
+    }
+
+    public static function statusLabels(): array
+    {
+        return [
+            self::STATUS_PENDING_CONFIRMATION => 'بانتظار تأكيد المتجر',
+            self::STATUS_CONFIRMED => 'تم تأكيد الطلب',
+            self::STATUS_PREPARING => 'قيد التحضير',
+            self::STATUS_READY_FOR_PICKUP => 'جاهز للاستلام',
+            self::STATUS_ASSIGNED => 'مُسند للمندوب',
+            self::STATUS_OUT_FOR_DELIVERY => 'في الطريق للتوصيل',
+            self::STATUS_DELIVERED => 'تم التوصيل',
+            self::STATUS_DELIVERY_FAILED => 'تعذر التوصيل',
+            self::STATUS_CANCELLED => 'ملغي',
+        ];
     }
 
     public function customer(): BelongsTo
@@ -131,6 +226,11 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class);
+    }
+
     public function scopeForVendor(Builder $query, int $vendorId): Builder
     {
         return $query->where('vendor_id', $vendorId);
@@ -146,16 +246,12 @@ class Order extends Model
         return $query->where('status', $status);
     }
 
-    public static function statusLabels(): array
+    public function isTerminal(): bool
     {
-        return [
-            self::STATUS_PENDING => 'قيد الانتظار',
-            self::STATUS_CONFIRMED => 'مؤكد',
-            self::STATUS_PREPARING => 'قيد التحضير',
-            self::STATUS_READY => 'تم التجهيز',
-            self::STATUS_SHIPPED => 'في الطريق',
-            self::STATUS_DELIVERED => 'تم التوصيل',
-            self::STATUS_CANCELLED => 'ملغي',
-        ];
+        return in_array($this->status, [
+            self::STATUS_DELIVERED,
+            self::STATUS_DELIVERY_FAILED,
+            self::STATUS_CANCELLED,
+        ], true);
     }
 }

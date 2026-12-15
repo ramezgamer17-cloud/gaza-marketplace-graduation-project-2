@@ -58,7 +58,18 @@ class LoginController extends \Illuminate\Routing\Controller
             ]);
         }
 
-        return redirect()->intended(RoleHome::url($user));
+        $target = RoleHome::url($user);
+
+        if (! $user->hasAnyRole(['admin', 'vendor', 'delivery', 'delivery_manager'])) {
+            return redirect()->intended($target);
+        }
+
+        $intended = session()->get('url.intended');
+        if ($intended && str_starts_with(parse_url($intended, PHP_URL_PATH) ?? '', $target)) {
+            return redirect()->intended($target);
+        }
+
+        return redirect()->to($target);
     }
 
     public function destroy(Request $request): RedirectResponse

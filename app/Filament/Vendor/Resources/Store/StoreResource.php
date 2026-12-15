@@ -13,6 +13,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -57,22 +58,11 @@ class StoreResource extends Resource
                     ->required()
                     ->maxLength(255),
 
-                TextInput::make('store_type')
+                Select::make('store_type')
                     ->label('نوع المتجر')
-                    ->disabled()
-                    ->dehydrated(false)
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
-                        'restaurant' => 'مطعم',
-                        'supermarket' => 'سوبرماركت',
-                        'vegetables' => 'خضار وفواكه',
-                        'electronics' => 'أدوات كهربائية',
-                        'plumbing' => 'سباكة',
-                        'clothing' => 'ملابس',
-                        'pharmacy' => 'صيدلية',
-                        'bakery' => 'مخبز',
-                        default => (string) $state,
-                    })
-                    ->helperText('يعدّله الأدمن فقط.'),
+                    ->options(VendorProfile::storeTypes())
+                    ->required()
+                    ->helperText('عند تغيير نوع المتجر سيتم إيقاف ظهور المتجر للناس تلقائياً لحين تأكيد الإدارة.'),
 
                 Textarea::make('description')
                     ->label('وصف المتجر')
@@ -131,6 +121,12 @@ class StoreResource extends Resource
                     ->numeric()
                     ->minValue(0)
                     ->helperText('رسوم التوصيل تحددها شركة التوصيل، وليست المتجر.'),
+
+                Toggle::make('is_delivery_enabled')
+                    ->label('تفعيل الشراء الإلكتروني والتوصيل')
+                    ->default(true)
+                    ->helperText('عند إيقاف هذا الخيار، يتحول متجرك إلى وضع «الكتالوج والعرض فقط» وتُخفى أزرار السلة والدفع عن الزبائن.')
+                    ->columnSpanFull(),
             ]);
     }
 

@@ -41,6 +41,12 @@ class CheckoutService
             $orders = collect();
 
             foreach ($groups as $group) {
+                $vendorProfile = $group->vendor->vendorProfile;
+
+                if ($vendorProfile && ! ($vendorProfile->is_delivery_enabled ?? true)) {
+                    throw new RuntimeException("متجر «{$vendorProfile->store_name}» يعمل بوضع الكتالوج والعرض فقط حاليًا.");
+                }
+
                 $this->assertStock($group->items);
 
                 $fee = $fees[$group->vendor->id] ?? null;
@@ -68,15 +74,18 @@ class CheckoutService
                 ]);
 
                 foreach ($group->items as $item) {
-                    $order->items()->create([
+                    $orderItem = $order->items()->create([
                         'product_id' => $item->product_id,
                         'product_name' => $item->product->name,
                         'unit_price' => $item->product->price,
+                        'unit_cost' => $item->product->cost_price ?? 0,
                         'quantity' => $item->quantity,
                         'total' => $item->line_total,
                     ]);
 
                     Product::whereKey($item->product_id)->decrement('stock', $item->quantity);
+
+                    app(\App\Services\ProcurementService::class)->recordSaleMovement($order, $orderItem);
                 }
 
                 $orders->push($order);
@@ -94,20 +103,16 @@ class CheckoutService
     }
 
     /**
-     * إسناد كل طلب لشركة التوصيل حسب منطقة التوصيل، وإشعار مدير الشركة.
+     * إسناد كل طلب لشركة التوصيل أو مندوب مستقل حسب الأولوية والتعاقب، وإشعار المعنيين.
      *
-     * @param  \Illuminate\Support\Collection<int, Order>  $orders
+     * @param  Collection<int, Order>  $orders
      */
     protected function assignDeliveryCompanies($orders): void
     {
         $assignment = app(\App\Services\DeliveryAssignment::class);
 
         foreach ($orders as $order) {
-            if (! $assignment->assignCompany($order)) {
-                continue;
-            }
-
-            $assignment->notifyCompanyManager($order->fresh(['deliveryCompany.manager']));
+            $assignment->dispatch($order);
         }
     }
 

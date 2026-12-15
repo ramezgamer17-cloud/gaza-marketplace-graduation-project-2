@@ -151,7 +151,7 @@ class RegisterTest extends TestCase
         $this->assertDatabaseHas('users', ['email' => 'customer.no.address@test.local']);
     }
 
-    public function test_delivery_driver_can_register_pending(): void
+    public function test_delivery_registration_is_decoupled_from_register(): void
     {
         $zone = \App\Models\DeliveryZone::create(['name' => 'الشمال', 'slug' => 'north']);
 
@@ -167,55 +167,17 @@ class RegisterTest extends TestCase
             'address' => 'جباليا - الشارع العام',
         ]);
 
-        $response->assertRedirect('/pending');
-
-        $user = User::where('email', 'driver@test.local')->firstOrFail();
-        $this->assertTrue($user->hasRole('delivery'));
-
-        $profile = $user->deliveryProfile;
-        $this->assertNotNull($profile);
-        $this->assertSame('driver', $profile->type);
-        $this->assertFalse($profile->is_active);
-        $this->assertSame($zone->id, $profile->zone_id);
-        $this->assertSame('جباليا - الشارع العام', $profile->address);
+        $response->assertSessionHasErrors('account_type');
+        $this->assertDatabaseMissing('users', ['email' => 'driver@test.local']);
     }
 
-    public function test_delivery_manager_creates_pending_company(): void
+    public function test_register_page_only_offers_customer_and_vendor(): void
     {
-        $zone = \App\Models\DeliveryZone::create(['name' => 'الجنوب', 'slug' => 'south']);
-
-        $this->post('/register', [
-            'account_type' => 'delivery',
-            'delivery_type' => 'manager',
-            'name' => 'مدير شركة',
-            'email' => 'manager@test.local',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'zone_id' => $zone->id,
-            'address' => 'خان يونس',
-            'company_name' => 'توصيل الجنوب',
-        ])->assertRedirect('/pending');
-
-        $user = User::where('email', 'manager@test.local')->firstOrFail();
-        $company = \App\Models\DeliveryCompany::where('name', 'توصيل الجنوب')->firstOrFail();
-
-        $this->assertSame($user->id, $company->manager_id);
-        $this->assertFalse($company->is_active);
-        $this->assertSame('manager', $user->deliveryProfile->type);
-        $this->assertSame($company->id, $user->deliveryProfile->company_id);
-    }
-
-    public function test_delivery_requires_zone_only(): void
-    {
-        $this->post('/register', [
-            'account_type' => 'delivery',
-            'delivery_type' => 'driver',
-            'name' => 'مندوب',
-            'email' => 'driver.missing@test.local',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-        ])->assertSessionHasErrors(['zone_id'])
-            ->assertSessionDoesntHaveErrors(['address']);
+        $this->get('/register')
+            ->assertSuccessful()
+            ->assertSee('زبون')
+            ->assertSee('بائع')
+            ->assertSee('طلب ترقية');
     }
 
     public function test_google_button_is_present_in_register_page(): void

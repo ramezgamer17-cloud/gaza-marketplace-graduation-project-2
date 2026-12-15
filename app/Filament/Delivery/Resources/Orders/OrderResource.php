@@ -6,11 +6,14 @@ use App\Filament\Delivery\Resources\Orders\Pages\EditOrder;
 use App\Filament\Delivery\Resources\Orders\Pages\ListOrders;
 use App\Filament\Delivery\Resources\Orders\RelationManagers\ItemsRelationManager;
 use App\Models\Order;
+use App\Services\DeliveryAssignment;
+use App\Services\OrderStateMachine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -41,7 +44,11 @@ class OrderResource extends Resource
     public static function getNavigationBadge(): ?string
     {
         $count = static::getEloquentQuery()
-            ->whereIn('status', [Order::STATUS_SHIPPED, Order::STATUS_PREPARING])
+            ->whereIn('status', [
+                Order::STATUS_READY_FOR_PICKUP,
+                Order::STATUS_ASSIGNED,
+                Order::STATUS_OUT_FOR_DELIVERY,
+            ])
             ->count();
 
         return $count > 0 ? (string) $count : null;
@@ -55,10 +62,11 @@ class OrderResource extends Resource
     public static function statusColors(): array
     {
         return [
-            Order::STATUS_CONFIRMED => 'info',
-            Order::STATUS_PREPARING => 'info',
-            Order::STATUS_SHIPPED => 'primary',
+            Order::STATUS_READY_FOR_PICKUP => 'warning',
+            Order::STATUS_ASSIGNED => 'info',
+            Order::STATUS_OUT_FOR_DELIVERY => 'primary',
             Order::STATUS_DELIVERED => 'success',
+            Order::STATUS_DELIVERY_FAILED => 'danger',
             Order::STATUS_CANCELLED => 'danger',
         ];
     }
@@ -69,19 +77,23 @@ class OrderResource extends Resource
             ->components([
                 Select::make('status')
                     ->label('حالة التوصيل')
-                    ->options([
-                        Order::STATUS_CONFIRMED => 'مؤكد',
-                        Order::STATUS_PREPARING => 'قيد التحضير',
-                    Order::STATUS_READY => 'تم التجهيز',
-                        Order::STATUS_READY => 'تم التجهيز',
-                        Order::STATUS_SHIPPED => 'في الطريق',
-                        Order::STATUS_DELIVERED => 'تم التوصيل',
-                        Order::STATUS_CANCELLED => 'تعذّر التوصيل',
-                    ])
-                    ->required(),
+                    ->options(Order::courierActionableStatuses())
+                    ->in(array_keys(Order::courierActionableStatuses()))
+                    ->disabled(fn (?Order $record) => $record !== null && ! in_array($record->status, [
+                        Order::STATUS_READY_FOR_PICKUP,
+                        Order::STATUS_ASSIGNED,
+                        Order::STATUS_OUT_FOR_DELIVERY,
+                        Order::STATUS_DELIVERY_FAILED,
+                    ], true))
+                    ->helperText('يتحكم المندوب فقط في حالة الخروج للتوصيل، التسليم، أو تعذر التوصيل.')
+                    ->required(fn (?Order $record) => $record !== null && in_array($record->status, [
+                        Order::STATUS_READY_FOR_PICKUP,
+                        Order::STATUS_ASSIGNED,
+                        Order::STATUS_OUT_FOR_DELIVERY,
+                    ], true)),
 
                 Textarea::make('notes')
-                    ->label('ملاحظات')
+                    ->label('ملاحظات التوصيل')
                     ->rows(3),
             ]);
     }
@@ -122,6 +134,12 @@ class OrderResource extends Resource
                     ->formatStateUsing(fn (string $state) => Order::statusLabels()[$state] ?? $state)
                     ->color(fn (string $state) => static::statusColors()[$state] ?? 'gray'),
 
+                TextColumn::make('delivery_accepted_at')
+                    ->label('القبول')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'مقبول' : 'بانتظار قبولك')
+                    ->color(fn ($state) => $state ? 'success' : 'warning'),
+
                 TextColumn::make('created_at')
                     ->label('التاريخ')
                     ->dateTime('Y-m-d H:i')
@@ -130,26 +148,86 @@ class OrderResource extends Resource
             ->filters([
                 SelectFilter::make('status')
                     ->label('الحالة')
-                    ->options(Order::statusLabels()),
+                    ->options(Order::courierStatuses()),
             ])
             ->recordActions([
+                Action::make('accept')
+                    ->label('قبول المهمة')
+                    ->icon('heroicon-m-check-circle')
+                    ->color('success')
+                    ->visible(fn (Order $record) => $record->delivery_accepted_at === null && ! $record->isTerminal())
+                    ->action(function (Order $record) {
+                        app(DeliveryAssignment::class)->acceptByDriver($record, auth()->user());
+                        Notification::make()
+                            ->title('تم قبول مهمة التوصيل')
+                            ->body('يمكنك الآن بدء التوصيل عندما يكون الطلب جاهزًا.')
+                            ->success()
+                            ->send();
+                    }),
+
+                Action::make('reject')
+                    ->label('اعتذار عن الطلب')
+                    ->icon('heroicon-m-x-circle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('الاعتذار عن المهمة')
+                    ->modalDescription('سيتم تحويل هذا الطلب فورًا إلى مندوب آخر متفرغ.')
+                    ->visible(fn (Order $record) => $record->delivery_accepted_at === null && ! $record->isTerminal())
+                    ->action(function (Order $record) {
+                        app(DeliveryAssignment::class)->rejectByDriver($record, auth()->user(), 'اعتذار المندوب');
+                        Notification::make()
+                            ->title('تم الاعتذار عن الطلب')
+                            ->body('تم تحويل الطلب لمندوب آخر تلقائيًا.')
+                            ->warning()
+                            ->send();
+                    }),
+
                 Action::make('start')
                     ->label('بدء التوصيل')
                     ->icon('heroicon-m-truck')
                     ->color('primary')
-                    ->visible(fn (Order $record) => in_array($record->status, [Order::STATUS_CONFIRMED, Order::STATUS_PREPARING], true))
-                    ->action(fn (Order $record) => $record->update(['status' => Order::STATUS_SHIPPED])),
+                    ->visible(fn (Order $record) => in_array($record->status, [
+                        Order::STATUS_READY_FOR_PICKUP,
+                        Order::STATUS_ASSIGNED,
+                    ], true))
+                    ->action(function (Order $record) {
+                        app(OrderStateMachine::class)->transition(
+                            $record,
+                            Order::STATUS_OUT_FOR_DELIVERY,
+                            auth()->user()
+                        );
+                        Notification::make()->title('أنت الآن في الطريق للتوصيل')->info()->send();
+                    }),
 
                 Action::make('deliver')
                     ->label('تم التوصيل')
                     ->icon('heroicon-m-check-badge')
                     ->color('success')
                     ->requiresConfirmation()
-                    ->visible(fn (Order $record) => $record->status === Order::STATUS_SHIPPED)
-                    ->action(fn (Order $record) => $record->update([
-                        'status' => Order::STATUS_DELIVERED,
-                        'delivered_at' => now(),
-                    ])),
+                    ->visible(fn (Order $record) => $record->status === Order::STATUS_OUT_FOR_DELIVERY)
+                    ->action(function (Order $record) {
+                        app(OrderStateMachine::class)->transition(
+                            $record,
+                            Order::STATUS_DELIVERED,
+                            auth()->user()
+                        );
+                        Notification::make()->title('تم تسليم الطلب بنجاح')->success()->send();
+                    }),
+
+                Action::make('fail')
+                    ->label('تعذر التوصيل')
+                    ->icon('heroicon-m-exclamation-triangle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->visible(fn (Order $record) => $record->status === Order::STATUS_OUT_FOR_DELIVERY)
+                    ->action(function (Order $record) {
+                        app(OrderStateMachine::class)->transition(
+                            $record,
+                            Order::STATUS_DELIVERY_FAILED,
+                            auth()->user()
+                        );
+                        Notification::make()->title('تم تسجيل تعذر التوصيل')->danger()->send();
+                    }),
 
                 EditAction::make()->label('تفاصيل'),
             ]);

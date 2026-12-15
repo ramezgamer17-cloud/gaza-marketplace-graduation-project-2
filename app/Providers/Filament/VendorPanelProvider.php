@@ -2,8 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Middleware\FilamentAuthenticate;
 use Filament\Actions\Action;
-use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -29,6 +29,11 @@ class VendorPanelProvider extends PanelProvider
             PanelsRenderHook::PAGE_START,
             fn (): View => view('filament.vendor.pending-notice'),
         );
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::SIDEBAR_NAV_START,
+            fn (): View => view('filament.vendor.sidebar-greeting'),
+        );
     }
 
     public function panel(Panel $panel): Panel
@@ -36,20 +41,24 @@ class VendorPanelProvider extends PanelProvider
         return $panel
             ->id('vendor')
             ->path('vendor')
-            ->login()
             ->databaseNotifications()
             ->profile()
+            ->darkMode(true)
+            ->viteTheme('resources/css/filament/theme.css')
             ->brandName('سوق غزة — لوحة البائع')
             ->font(
                 'Cairo',
                 url: 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap',
             )
             ->colors([
-                'primary' => Color::Emerald,
+                'primary' => Color::Teal,
+                'gray' => Color::Slate,
             ])
             ->navigationGroups([
                 'متجري',
                 'الطلبات',
+                'المشتريات والمخزون',
+                'التوصيل كمندوب',
             ])
             ->navigationItems([
                 NavigationItem::make('السوق')
@@ -60,6 +69,13 @@ class VendorPanelProvider extends PanelProvider
                     ->url(fn (): string => route('stores.index'))
                     ->icon('heroicon-o-building-storefront')
                     ->sort(-19),
+                NavigationItem::make('شغل مندوب التوصيل (لوحة المندوب)')
+                    ->url('/delivery')
+                    ->icon('heroicon-o-truck')
+                    ->group('التوصيل كمندوب')
+                    ->sort(2)
+                    ->visible(fn (): bool => (bool) (auth()->user()?->hasRole('delivery')
+                        && auth()->user()?->deliveryProfile?->is_active)),
             ])
             ->userMenuItems([
                 'market' => Action::make('market')
@@ -78,11 +94,18 @@ class VendorPanelProvider extends PanelProvider
                     ->label('طلباتي كزبون')
                     ->url(fn (): string => route('orders.index'))
                     ->icon('heroicon-o-clipboard-document-list'),
+                'delivery_panel' => Action::make('delivery_panel')
+                    ->label('لوحة المندوب')
+                    ->url('/delivery')
+                    ->icon('heroicon-o-truck')
+                    ->visible(fn (): bool => (bool) (auth()->user()?->hasRole('delivery')
+                        && auth()->user()?->deliveryProfile?->is_active)),
             ])
             ->discoverResources(in: app_path('Filament/Vendor/Resources'), for: 'App\Filament\Vendor\Resources')
             ->discoverPages(in: app_path('Filament/Vendor/Pages'), for: 'App\Filament\Vendor\Pages')
             ->pages([
                 \App\Filament\Vendor\Pages\Dashboard::class,
+                \App\Filament\Pages\Messages::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Vendor/Widgets'), for: 'App\Filament\Vendor\Widgets')
             ->widgets([])
@@ -98,7 +121,7 @@ class VendorPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
-                Authenticate::class,
+                FilamentAuthenticate::class,
             ]);
     }
 }

@@ -45,7 +45,15 @@ class OrderController extends Controller
 
         $order->load(['deliveryUser', 'deliveryCompany']);
 
-        $keys = ['pending', 'confirmed', 'preparing', 'ready', 'shipped', 'delivered'];
+        $keys = [
+            Order::STATUS_PENDING_CONFIRMATION,
+            Order::STATUS_CONFIRMED,
+            Order::STATUS_PREPARING,
+            Order::STATUS_READY_FOR_PICKUP,
+            Order::STATUS_ASSIGNED,
+            Order::STATUS_OUT_FOR_DELIVERY,
+            Order::STATUS_DELIVERED,
+        ];
         $index = array_search($order->status, $keys, true);
 
         return response()->json([
@@ -57,6 +65,22 @@ class OrderController extends Controller
             'driver' => $order->deliveryUser?->name,
             'driver_phone' => $order->deliveryUser?->phone,
             'company' => $order->deliveryCompany?->name,
+            'customer_confirmed' => $order->customer_confirmed_at !== null,
         ]);
+    }
+
+    public function confirmReceipt(Order $order): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless((int) $order->user_id === (int) auth()->id(), 403);
+
+        if ($order->status !== Order::STATUS_DELIVERED) {
+            return back()->with('error', 'لا يمكن تأكيد الاستلام قبل توصيل الطلب.');
+        }
+
+        $order->update([
+            'customer_confirmed_at' => $order->customer_confirmed_at ?? now(),
+        ]);
+
+        return back()->with('status', 'تم تأكيد استلام الطلب بنجاح. شكراً لتسوقك معنا!');
     }
 }

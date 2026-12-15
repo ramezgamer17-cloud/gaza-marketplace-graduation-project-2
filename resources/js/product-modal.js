@@ -54,7 +54,10 @@ export function initProductModal() {
             discount.classList.add('hidden');
         }
 
-        if (data.authed === '1') {
+        if (data.catalogOnly === '1') {
+            form.classList.add('hidden');
+            guestBox.classList.add('hidden');
+        } else if (data.authed === '1') {
             form.action = data.addUrl;
             form.classList.remove('hidden');
             guestBox.classList.add('hidden');

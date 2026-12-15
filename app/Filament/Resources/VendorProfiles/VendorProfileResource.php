@@ -127,6 +127,10 @@ class VendorProfileResource extends Resource
                     ->label('متجر مفعّل')
                     ->default(true),
 
+                Toggle::make('is_delivery_enabled')
+                    ->label('تفعيل الشراء والتوصيل')
+                    ->default(true),
+
                 Toggle::make('is_featured')
                     ->label('متجر مميز'),
             ]);

@@ -80,4 +80,62 @@ class LoginTest extends TestCase
 
         $this->assertGuest();
     }
+
+    public function test_separate_panel_logins_redirect_to_unified_login(): void
+    {
+        $this->get('/admin/login')->assertRedirect('/login');
+        $this->get('/vendor/login')->assertRedirect('/login');
+        $this->get('/delivery/login')->assertRedirect('/login');
+        $this->get('/company/login')->assertRedirect('/login');
+    }
+
+    public function test_unauthenticated_panel_access_redirects_to_unified_login(): void
+    {
+        $this->get('/admin')->assertRedirect('/login');
+        $this->get('/vendor')->assertRedirect('/login');
+        $this->get('/delivery')->assertRedirect('/login');
+        $this->get('/company')->assertRedirect('/login');
+    }
+
+    public function test_delivery_driver_is_redirected_to_delivery_panel(): void
+    {
+        $driver = $this->userWithRole('delivery');
+        $zone = \App\Models\DeliveryZone::create(['name' => 'الشمال', 'slug' => 'z-drv-login']);
+
+        \App\Models\DeliveryProfile::create([
+            'user_id' => $driver->id,
+            'type' => \App\Models\DeliveryProfile::TYPE_DRIVER,
+            'zone_id' => $zone->id,
+            'is_active' => true,
+        ]);
+
+        $this->post('/login', ['email' => $driver->email, 'password' => 'password'])
+            ->assertRedirect('/delivery');
+    }
+
+    public function test_company_manager_is_redirected_to_company_panel(): void
+    {
+        $manager = $this->userWithRole('delivery_manager');
+        $zone = \App\Models\DeliveryZone::create(['name' => 'الشمال', 'slug' => 'z-mgr-login']);
+        $company = \App\Models\DeliveryCompany::create([
+            'name' => 'شركة توصيل غزة',
+            'zone_id' => $zone->id,
+            'manager_id' => $manager->id,
+            'is_active' => true,
+        ]);
+
+        $manager->deliveryProfile()->update(['is_active' => true]);
+
+        $this->post('/login', ['email' => $manager->email, 'password' => 'password'])
+            ->assertRedirect('/company');
+    }
+
+    public function test_authenticated_user_visiting_login_redirects_to_role_home(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $this->actingAs($admin)->get('/login')->assertRedirect('/admin');
+
+        $customer = $this->userWithRole('customer');
+        $this->actingAs($customer)->get('/login')->assertRedirect('/');
+    }
 }
