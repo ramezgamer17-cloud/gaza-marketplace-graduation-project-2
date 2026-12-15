@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,6 @@ class CartItem extends Model
 
     public function getLineTotalAttribute(): float
     {
-        return (float) ($this->product?->selling_price ?? 0) * $this->quantity;
+        return Money::roundedLineTotal($this->product?->price ?? 0, $this->quantity);
     }
 }

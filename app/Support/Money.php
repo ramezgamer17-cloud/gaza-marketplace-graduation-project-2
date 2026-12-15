@@ -4,11 +4,12 @@ namespace App\Support;
 
 class Money
 {
-    public static function roundUpToHalf(float|string $price): float
+    public static function roundedLineTotal(float|string $price, int $quantity): float
     {
-        $cents = (int) round((float) $price * 100);
+        $cents = (int) round((float) $price * 100) * $quantity;
 
-        return intdiv($cents + 49, 50) / 2;
+        // Round once per product, with quarter-shekel ties going up.
+        return intdiv($cents + 25, 50) / 2;
     }
 
     /**

@@ -201,17 +201,29 @@ class CartAndCheckoutTest extends TestCase
         $this->assertSame(7, $productB->fresh()->stock);
     }
 
-    public function test_selling_price_rounds_up_to_half_before_quantity_and_delivery(): void
+    public function test_prices_round_to_nearest_half_after_multiplying_each_product_quantity(): void
     {
         $customer = User::factory()->create();
-        foreach ([[12, 12], [12.01, 12.5], [12.50, 12.5], [12.70, 13], [12.75, 13]] as [$raw, $unit]) {
+        foreach ([
+            [12.20, 12, 3, 36.5],
+            [12.24, 12, 1, 12],
+            [12.25, 12.5, 1, 12.5],
+            [12.30, 12.5, 2, 24.5],
+            [12.50, 12.5, 3, 37.5],
+            [12.65, 12.5, 1, 12.5],
+            [12.74, 12.5, 1, 12.5],
+            [12.75, 13, 1, 13],
+        ] as [$raw, $unit, $quantity, $line]) {
             [, , $product] = $this->makeVendor('متجر '.$raw, $raw);
             $this->assertEquals($unit, $product->selling_price);
-            $this->actingAs($customer)->post(route('cart.add', $product), ['quantity' => 2]);
-            $this->get(route('cart.index'))->assertSee(\App\Support\Money::format($unit).' للوحدة');
+            $this->actingAs($customer)->post(route('cart.add', $product));
+            $item = \App\Models\CartItem::where('product_id', $product->id)->firstOrFail();
+            $this->patchJson(route('cart.update', $item), ['quantity' => $quantity])
+                ->assertOk()->assertJsonPath('item.line_total', $line)->assertJsonPath('store.subtotal', $line);
+            $this->get(route('cart.index'))->assertSee(\App\Support\Money::format($raw).' للوحدة');
             $this->post(route('checkout.store'), $this->checkoutPayload())->assertRedirectContains('/pay');
-            $this->assertDatabaseHas('order_items', ['product_id' => $product->id, 'unit_price' => $unit, 'total' => 2 * $unit]);
-            $this->assertDatabaseHas('orders', ['vendor_id' => $product->user_id, 'total' => 2 * $unit + 5]);
+            $this->assertDatabaseHas('order_items', ['product_id' => $product->id, 'unit_price' => $raw, 'total' => $line]);
+            $this->assertDatabaseHas('orders', ['vendor_id' => $product->user_id, 'total' => $line + 5]);
             $this->assertEquals($raw, $product->refresh()->price);
         }
     }

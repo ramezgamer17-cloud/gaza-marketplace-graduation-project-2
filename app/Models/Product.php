@@ -119,7 +119,7 @@ class Product extends Model
 
     public function getSellingPriceAttribute(): float
     {
-        return Money::roundUpToHalf($this->price);
+        return Money::roundedLineTotal($this->price, 1);
     }
 
     public function getDiscountPercentageAttribute(): ?int

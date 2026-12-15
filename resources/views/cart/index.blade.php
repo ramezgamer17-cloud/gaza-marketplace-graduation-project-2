@@ -35,6 +35,7 @@
         <div class="grid gap-4 lg:grid-cols-3 reveal">
             {{-- المتاجر --}}
             <div class="space-y-4 lg:col-span-2">
+                <p class="text-xs text-gray-600">نضرب سعر الوحدة الأصلي بالكمية، ثم نقرّب مجموع كل منتج لأقرب نصف شيكل.</p>
                 @foreach ($groups as $group)
                     <section class="panel overflow-hidden" data-store="{{ $group->vendor->id }}">
                         <header class="cart-store-head" style="border-bottom:1px solid #eef3f0">
@@ -74,7 +75,7 @@
 
                                     <div class="cart-info">
                                         <p class="cart-name">{{ $item->product->name }}</p>
-                                        <p class="cart-unit">{{ \App\Support\Money::format($item->product->selling_price) }} للوحدة</p>
+                                        <p class="cart-unit">{{ \App\Support\Money::format($item->product->price) }} للوحدة</p>
                                         <button type="button" class="cart-remove" data-cart-remove>إزالة</button>
                                     </div>
 
