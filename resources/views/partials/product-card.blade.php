@@ -1,7 +1,8 @@
 @php
     /** @var \App\Models\Product $product */
     $store = $product->vendor?->vendorProfile;
-    $hasDiscount = $product->compare_at_price && $product->compare_at_price > $product->price;
+    $hasDiscount = $product->discount_percentage !== null;
+    $price = \App\Support\Money::format($product->selling_price, false);
     $initial = mb_substr($product->name, 0, 1);
     $imageUrl = $product->thumbnail ? Storage::disk('public')->url($product->thumbnail) : '';
 
@@ -15,8 +16,10 @@
     <div class="product-image-wrap">
         <button type="button" class="block h-full w-full" style="border:0;padding:0;background:none"
                 data-product
+                aria-label="معاينة {{ $product->name }}"
+                data-discount="{{ $product->discount_percentage }}"
                 data-name="{{ $product->name }}"
-                data-price="{{ number_format((float) $product->price, 2) }}"
+                data-price="{{ $price }}"
                 data-compare="{{ $hasDiscount ? number_format((float) $product->compare_at_price, 2) : '' }}"
                 data-image="{{ $imageUrl }}"
                 data-description="{{ $product->description }}"
@@ -61,21 +64,21 @@
 
         <div class="product-footer">
             <div class="price">
-                <strong>{{ number_format((float) $product->price, 0) }} <small style="font-size:9px;font-weight:700">شيكل</small></strong>
+                <strong>{{ $price }} <small style="font-size:9px;font-weight:700">شيكل</small></strong>
                 @if ($hasDiscount)
-                    <del>{{ number_format((float) $product->compare_at_price, 0) }} شيكل</del>
+                    <del>{{ \App\Support\Money::format($product->compare_at_price) }}</del>
                 @endif
             </div>
 
             @if ($catalogOnly)
-                <a href="{{ $store ? route('stores.show', $store) : '#' }}" class="add-button" style="text-decoration:none;background:#f1f5f9;color:#475569">
+                <a href="{{ $store ? route('stores.show', $store) : '#' }}" class="add-button catalog-link" style="text-decoration:none;background:#f1f5f9;color:#475569">
                     <span>عرض فقط</span>
                 </a>
             @else
                 @auth
                     <form method="POST" action="{{ route('cart.add', $product) }}" style="margin:0">
                         @csrf
-                        <button type="submit" class="add-button">
+                        <button type="submit" class="add-button" aria-label="أضف {{ $product->name }} للسلة">
                             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path d="M12 5v14M5 12h14"/>
                             </svg>
@@ -83,7 +86,7 @@
                         </button>
                     </form>
                 @else
-                    <a href="{{ route('login') }}" class="add-button" style="text-decoration:none">
+                    <a href="{{ route('login') }}" class="add-button" aria-label="أضف {{ $product->name }} للسلة" style="text-decoration:none">
                         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path d="M12 5v14M5 12h14"/>
                         </svg>

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>@yield('title', 'سوق غزة') — سوق غزة</title>
@@ -53,7 +53,7 @@
 
             <div class="nav-actions">
                 @auth
-                    <a href="{{ route('favorites.index') }}" class="nav-action">
+                    <a href="{{ route('favorites.index') }}" class="nav-action nav-favorites">
                         <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/>
                         </svg>
@@ -93,7 +93,7 @@
                     <span class="sr-only">المؤثرات</span>
                 </button>
 
-                <a href="{{ auth()->check() ? route('cart.index') : route('login') }}" class="nav-action cart-action">
+                <a href="{{ auth()->check() ? route('cart.index') : route('login') }}" class="nav-action cart-action" data-cart-link>
                     <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                         <path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>
                     </svg>
@@ -373,9 +373,10 @@
     </div>
 
     {{-- نافذة معاينة المنتج --}}
-    <dialog id="product-modal" class="fixed inset-0 m-auto h-fit max-h-[92vh] w-[min(94vw,880px)] overflow-y-auto rounded-3xl border-0 bg-transparent p-0 backdrop:bg-black/60 backdrop:backdrop-blur-sm">
+    <dialog id="product-modal" aria-labelledby="product-modal-name" class="fixed inset-0 m-auto h-fit max-h-[92vh] w-[min(94vw,880px)] overflow-y-auto rounded-3xl border-0 bg-transparent p-0 backdrop:bg-black/60 backdrop:backdrop-blur-sm">
         <div class="relative overflow-hidden bg-white">
-            <button type="button" data-modal-close
+            <div class="sheet-grip" data-sheet-grip aria-hidden="true"></div>
+            <button type="button" data-modal-close aria-label="إغلاق المعاينة"
                     class="absolute end-3 top-3 z-10 grid size-9 place-items-center rounded-full bg-white/90 text-gray-600 shadow-sm transition hover:bg-white hover:text-ink">
                 <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
@@ -389,9 +390,9 @@
                 </div>
 
                 <div class="flex flex-col gap-3 p-5 sm:p-6">
-                    <a data-modal-store-link href="#" class="hidden w-fit rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary"></a>
+                    <a data-modal-store-link href="#" class="hidden w-fit rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">زيارة المتجر ←</a>
 
-                    <h2 data-modal-name class="text-xl font-extrabold text-ink"></h2>
+                    <h2 id="product-modal-name" data-modal-name class="text-xl font-extrabold text-ink"></h2>
                     <p data-modal-store class="text-xs text-gray-500"></p>
 
                     <div class="flex items-baseline gap-2">
@@ -402,6 +403,7 @@
 
                     <p data-modal-description class="text-sm leading-6 text-gray-600"></p>
 
+                    <p data-modal-error role="alert" class="hidden text-sm text-red-700"></p>
                     <form data-modal-form method="POST" class="mt-auto hidden">
                         @csrf
                         <button type="submit" class="w-full rounded-xl bg-primary py-3 text-sm font-bold text-white transition hover:bg-primary-600">
@@ -429,9 +431,12 @@
             <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M4 10v11h16V10M3 4h18l-2 6H5L3 4Z"/><path d="M8 21v-6h8v6"/></svg>
             <span>المتاجر</span>
         </a>
-        <a href="{{ auth()->check() ? route('cart.index') : route('login') }}" class="{{ request()->routeIs('cart.*') ? 'active' : '' }}">
+        <a href="{{ auth()->check() ? route('cart.index') : route('login') }}" data-cart-link class="{{ request()->routeIs('cart.*', 'checkout.*') ? 'active' : '' }}">
             <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
             <span>السلة</span>
+            @if (($cartCount ?? 0) > 0)
+                <b>{{ $cartCount }}</b>
+            @endif
         </a>
         <a href="{{ auth()->check() ? route('favorites.index') : route('login') }}" class="{{ request()->routeIs('favorites.*') ? 'active' : '' }}">
             <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/></svg>
@@ -454,7 +459,7 @@
     @endauth
 
     {{-- تنبيه صغير (إضافة للسلة بدون إعادة تحميل) --}}
-    <div id="mini-toast" style="position:fixed;z-index:90;bottom:26px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.25s;background:#043b2d;color:#fff;padding:11px 18px;border-radius:13px;font-size:12px;font-weight:700;box-shadow:0 12px 30px rgba(4,59,45,.25);max-width:90vw;text-align:center"></div>
+    <div id="mini-toast" role="status" style="position:fixed;z-index:90;bottom:26px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.25s;background:#043b2d;color:#fff;padding:11px 18px;border-radius:13px;font-size:12px;font-weight:700;box-shadow:0 12px 30px rgba(4,59,45,.25);max-width:90vw;text-align:center"></div>
 
     <script>
         (function () {
@@ -477,7 +482,7 @@
 
             function flyToCart(from) {
                 if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-                const cart = document.querySelector('.cart-action');
+                const cart = document.querySelector(matchMedia('(max-width: 640px)').matches ? '.mobile-nav [data-cart-link]' : '.cart-action');
                 if (!cart || !from) return;
 
                 const a = from.getBoundingClientRect();
@@ -501,21 +506,17 @@
                 setTimeout(() => cart.classList.remove('cart-bump'), 500);
             }
 
-            function updateCartBadge(count) {
-                const cartLink = document.querySelector('.nav-action.cart-action');
-                if (!cartLink) return;
-                let badge = cartLink.querySelector('b');
-
-                if (count > 0) {
-                    if (!badge) {
-                        badge = document.createElement('b');
-                        cartLink.appendChild(badge);
+            window.updateCartBadge = (count) => {
+                document.querySelectorAll('[data-cart-link]').forEach(link => {
+                    let badge = link.querySelector('b');
+                    if (count < 1) {
+                        badge?.remove();
+                        return;
                     }
+                    if (!badge) badge = link.appendChild(document.createElement('b'));
                     badge.textContent = count;
-                } else if (badge) {
-                    badge.remove();
-                }
-            }
+                });
+            };
 
             // إضافة للسلة عبر AJAX: بلا إعادة تحميل وبلا فقدان مكان التمرير
             document.addEventListener('submit', function (event) {
@@ -539,9 +540,10 @@
                     .then(async (response) => ({ status: response.status, data: await response.json().catch(() => ({})) }))
                     .then(({ status, data }) => {
                         if (status >= 200 && status < 300 && data.ok) {
-                            updateCartBadge(data.count || 0);
-                            showToast(data.message || 'أُضيف إلى السلة');
+                            window.updateCartBadge(data.count || 0);
                             flyToCart(button);
+                            form.closest('dialog')?.close();
+                            showToast(data.message || 'أُضيف إلى السلة');
                             window.SouqAudio?.playCartSound();
 
                             if (button) {
@@ -549,7 +551,13 @@
                                 setTimeout(() => button.classList.remove('added'), 1400);
                             }
                         } else {
-                            showToast(data.message || 'تعذّرت الإضافة', true);
+                            const error = form.closest('dialog')?.querySelector('[data-modal-error]');
+                            if (error) {
+                                error.textContent = data.message || 'تعذّرت الإضافة';
+                                error.classList.remove('hidden');
+                            } else {
+                                showToast(data.message || 'تعذّرت الإضافة', true);
+                            }
                         }
                     })
                     .catch(() => {

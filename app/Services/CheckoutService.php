@@ -77,7 +77,7 @@ class CheckoutService
                     $orderItem = $order->items()->create([
                         'product_id' => $item->product_id,
                         'product_name' => $item->product->name,
-                        'unit_price' => $item->product->price,
+                        'unit_price' => $item->product->selling_price,
                         'unit_cost' => $item->product->cost_price ?? 0,
                         'quantity' => $item->quantity,
                         'total' => $item->line_total,

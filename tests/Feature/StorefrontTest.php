@@ -44,6 +44,16 @@ class StorefrontTest extends TestCase
         return [$store, $product, $section];
     }
 
+    public function test_product_card_and_preview_use_the_same_half_shekel_price(): void
+    {
+        [$store, $product] = $this->makeStore();
+        $product->update(['price' => 12.50]);
+
+        $this->get(route('stores.show', $store))->assertSuccessful()
+            ->assertSee('data-price="12.50"', false)
+            ->assertSee('<strong>12.50 ', false);
+    }
+
     public function test_home_page_shows_stores_and_products(): void
     {
         $this->makeStore();

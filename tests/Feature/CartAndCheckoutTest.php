@@ -201,6 +201,21 @@ class CartAndCheckoutTest extends TestCase
         $this->assertSame(7, $productB->fresh()->stock);
     }
 
+    public function test_selling_price_rounds_up_to_half_before_quantity_and_delivery(): void
+    {
+        $customer = User::factory()->create();
+        foreach ([[12, 12], [12.01, 12.5], [12.50, 12.5], [12.70, 13], [12.75, 13]] as [$raw, $unit]) {
+            [, , $product] = $this->makeVendor('متجر '.$raw, $raw);
+            $this->assertEquals($unit, $product->selling_price);
+            $this->actingAs($customer)->post(route('cart.add', $product), ['quantity' => 2]);
+            $this->get(route('cart.index'))->assertSee(\App\Support\Money::format($unit).' للوحدة');
+            $this->post(route('checkout.store'), $this->checkoutPayload())->assertRedirectContains('/pay');
+            $this->assertDatabaseHas('order_items', ['product_id' => $product->id, 'unit_price' => $unit, 'total' => 2 * $unit]);
+            $this->assertDatabaseHas('orders', ['vendor_id' => $product->user_id, 'total' => 2 * $unit + 5]);
+            $this->assertEquals($raw, $product->refresh()->price);
+        }
+    }
+
     public function test_delivery_fee_depends_on_distance_between_zones(): void
     {
         $customer = User::factory()->create();

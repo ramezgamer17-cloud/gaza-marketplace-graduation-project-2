@@ -159,7 +159,7 @@ class HomeController extends Controller
             ->map(fn ($p) => [
                 'id' => $p->id,
                 'name' => $p->name,
-                'price' => number_format((float) $p->price, 0) . ' شيكل',
+                'price' => \App\Support\Money::format($p->selling_price),
                 'store' => $p->vendor?->vendorProfile?->store_name,
                 'thumbnail' => $p->thumbnail ? Storage::disk('public')->url($p->thumbnail) : null,
                 'url' => $p->vendor?->vendorProfile ? route('stores.show', $p->vendor->vendorProfile) : route('home'),

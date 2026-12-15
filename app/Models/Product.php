@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use App\Support\Slug;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -116,12 +117,17 @@ class Product extends Model
             ->whereHas('vendor.vendorProfile', fn (Builder $q) => $q->where('is_active', true));
     }
 
+    public function getSellingPriceAttribute(): float
+    {
+        return Money::roundUpToHalf($this->price);
+    }
+
     public function getDiscountPercentageAttribute(): ?int
     {
-        if (! $this->compare_at_price || $this->compare_at_price <= $this->price) {
+        if (! $this->compare_at_price || $this->compare_at_price <= $this->selling_price) {
             return null;
         }
 
-        return (int) round((($this->compare_at_price - $this->price) / $this->compare_at_price) * 100);
+        return (int) round((($this->compare_at_price - $this->selling_price) / $this->compare_at_price) * 100) ?: null;
     }
 }

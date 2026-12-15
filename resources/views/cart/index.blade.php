@@ -74,7 +74,7 @@
 
                                     <div class="cart-info">
                                         <p class="cart-name">{{ $item->product->name }}</p>
-                                        <p class="cart-unit">{{ number_format((float) $item->product->price, 2) }} شيكل للوحدة</p>
+                                        <p class="cart-unit">{{ \App\Support\Money::format($item->product->selling_price) }} للوحدة</p>
                                         <button type="button" class="cart-remove" data-cart-remove>إزالة</button>
                                     </div>
 
@@ -140,16 +140,6 @@
                 window.dispatchEvent(new CustomEvent('cart-toast', { detail: { message, error: isError } }));
             }
 
-            function setBadge(count) {
-                const cartLink = document.querySelector('.cart-action');
-                if (!cartLink) return;
-                let b = cartLink.querySelector('b');
-                if (count > 0) {
-                    if (!b) { b = document.createElement('b'); cartLink.appendChild(b); }
-                    b.textContent = count;
-                } else if (b) { b.remove(); }
-            }
-
             function flash(el) {
                 if (!el) return;
                 el.classList.remove('flash-update');
@@ -176,7 +166,7 @@
                     el.textContent = money(data.total);
                 });
                 flash(document.querySelector('[data-cart-total]'));
-                setBadge(data.count);
+                window.updateCartBadge(data.count);
             }
 
             function collapse(row) {
@@ -227,7 +217,7 @@
                 document.querySelectorAll('[data-cart-total], [data-cart-subtotal]').forEach((el) => {
                     el.textContent = money(data.total);
                 });
-                setBadge(data.count);
+                window.updateCartBadge(data.count);
                 collapse(row);
                 toastMessage('تم حذف المنتج من السلة');
             }
