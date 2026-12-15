@@ -7,7 +7,7 @@
     {{-- الهيرو (بعرض الشاشة كامل) --}}
     <div style="width:100vw; margin-inline:calc(50% - 50vw); margin-top:-24px">
         <section class="hero">
-            <img src="{{ $settings->heroImageUrl() }}" alt="سوق غزة">
+            <img src="{{ $settings->heroImageUrl() }}" fetchpriority="high" alt="سوق غزة">
             <div class="hero-shade"></div>
 
             <div class="shell hero-content">
@@ -414,7 +414,7 @@
 
                     <div class="product-row snap-row picks-row" data-stagger id="picks-row-{{ $store->id }}" style="margin-bottom:26px">
                         @foreach ($store->showcaseProducts as $product)
-                            @include('partials.product-card', ['product' => $product])
+                            @include('partials.product-card', ['product' => $product, 'cardStore' => $store])
                         @endforeach
                     </div>
                 @endforeach

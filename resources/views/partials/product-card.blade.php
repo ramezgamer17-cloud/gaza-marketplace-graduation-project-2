@@ -1,6 +1,6 @@
 @php
     /** @var \App\Models\Product $product */
-    $store = $product->vendor?->vendorProfile;
+    $store = $cardStore ?? $product->vendor?->vendorProfile;
     $hasDiscount = $product->discount_percentage !== null;
     $price = \App\Support\Money::format($product->selling_price, false);
     $initial = mb_substr($product->name, 0, 1);

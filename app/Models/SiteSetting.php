@@ -26,7 +26,7 @@ class SiteSetting extends Model
     {
         return $this->hero_image
             ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->hero_image)
-            : asset('images/hero.jpg');
+            : asset('images/hero.webp');
     }
 
     public function heroBadgeText(): string

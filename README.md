@@ -215,6 +215,8 @@ php artisan migrate --seed
 
 # 5. Storage + assets
 php artisan storage:link
+# Optional for the demo database after a clone or move
+php artisan demo:restore-images
 npm run build
 
 # 6. Run
@@ -222,6 +224,12 @@ php artisan serve
 ```
 
 Open **http://127.0.0.1:8000**
+
+Git excludes uploaded files. Back up and transfer `storage/app/public` alongside the
+database to preserve original media. For demo data, `php artisan demo:restore-images`
+copies bundled WebP artwork into public storage and updates missing image references
+for matching products, stores and sections. It also replaces broken local account
+images with generic artwork. Existing files and blank account avatars are preserved.
 
 ### Demo accounts (password: `password`)
 
@@ -284,7 +292,7 @@ admin screens, notifications, and mobile layout guards.
 
 ### 🟢 Low priority / polish
 - [ ] Redesign the invoice page to match the new Figma-based design
-- [ ] Seed realistic product images (currently placeholders for many demo items)
+- [x] Bundle sample product photos and restore missing demo images
 - [ ] MySQL-specific smoke test suite (beyond SQLite tests)
 - [ ] Queue worker for notifications, backups, monitoring
 - [ ] Deployment guide (shared host / VPS + HTTPS + cron)

@@ -14,6 +14,22 @@ class StorefrontTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_demo_image_restore_fills_missing_paths_and_preserves_uploads(): void
+    {
+        $disk = \Illuminate\Support\Facades\Storage::fake('public');
+        [, $product] = $this->makeStore();
+        $product->updateQuietly(['thumbnail' => 'products/missing.jpg']);
+        $user = User::factory()->create(['avatar' => 'avatars/missing.png', 'cover' => 'covers/original.jpg']);
+        $disk->put('covers/original.jpg', 'original');
+
+        $this->artisan('demo:restore-images')->assertSuccessful();
+        $this->assertSame('image/webp', $disk->mimeType($product->refresh()->thumbnail));
+        $disk->assertExists($user->refresh()->avatar);
+        $this->assertSame('covers/original.jpg', $user->cover);
+        $this->assertSame('original', $disk->get($user->cover));
+        $this->artisan('demo:restore-images')->expectsOutput('Restored 0 images.')->assertSuccessful();
+    }
+
     protected function makeStore(bool $active = true): array
     {
         $vendor = User::factory()->create(['name' => 'بائع']);
