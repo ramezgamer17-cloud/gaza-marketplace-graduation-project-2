@@ -3,12 +3,12 @@
         {{-- Chat Panel / Drawer (Dark high-contrast theme) --}}
         @if ($isOpen || $embedded)
             <div wire:poll.3s
-                 class="{{ $embedded
-                    ? 'grid h-[640px] overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-lg md:grid-cols-3'
-                    : 'fixed inset-x-3 bottom-16 top-16 z-[80] grid overflow-hidden rounded-3xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl md:inset-x-auto md:bottom-auto md:left-5 md:top-20 md:h-[540px] md:w-[760px] md:grid-cols-3' }}">
+                 class="grid grid-rows-1 overflow-hidden overscroll-contain border border-slate-700 bg-slate-900 text-slate-100 md:grid-cols-3 {{ $embedded
+                    ? 'h-[min(640px,80dvh)] rounded-2xl shadow-lg'
+                    : 'fixed inset-x-3 top-[min(4rem,6dvh)] z-[80] h-[calc(94dvh-5rem-env(safe-area-inset-bottom))] rounded-3xl shadow-2xl md:inset-x-auto md:left-5 md:top-[min(5rem,10dvh)] md:h-[min(540px,88dvh)] md:w-[min(760px,95vw)]' }}">
 
                 {{-- Sidebar: Conversations & User Search --}}
-                <aside class="flex flex-col border-b border-slate-800 bg-slate-950/90 md:border-b-0 md:border-e md:border-slate-800 {{ $activeConversationId && ! $embedded ? 'hidden md:flex' : 'flex' }}">
+                <aside class="min-h-0 min-w-0 flex-col overflow-hidden border-b border-slate-800 bg-slate-950/90 md:border-b-0 md:border-e md:border-slate-800 {{ $activeConversationId ? 'hidden md:flex' : 'flex' }}">
                     <div class="flex items-center justify-between border-b border-slate-800 px-3.5 py-3">
                         <div>
                             <h3 class="text-sm font-extrabold text-white">الرسائل</h3>
@@ -34,7 +34,7 @@
                                class="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
 
                         @if ($this->searchedUsers->isNotEmpty())
-                            <div class="mt-1.5 space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-lg">
+                            <div class="mt-1.5 max-h-[min(10rem,23dvh)] space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-lg">
                                 @foreach ($this->searchedUsers as $foundUser)
                                     @php
                                         $badges = [];
@@ -66,7 +66,7 @@
                     </div>
 
                     {{-- Channel Filter --}}
-                    <div class="flex gap-1 overflow-x-auto border-b border-slate-800 px-2.5 py-2 text-[10px] font-bold">
+                    <div class="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-800 px-2.5 py-2 text-[10px] font-bold">
                         @foreach (['all' => 'الكل', 'user_vendor' => 'متاجر', 'user_courier' => 'توصيل', 'user_user' => 'أشخاص', 'admin_support' => 'الدعم'] as $key => $label)
                             <button type="button"
                                     wire:click="$set('channelFilter', '{{ $key }}')"
@@ -77,7 +77,7 @@
                     </div>
 
                     {{-- Conversation List --}}
-                    <div class="flex-1 overflow-y-auto p-2 space-y-1">
+                    <div aria-label="قائمة المحادثات" tabindex="0" class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 space-y-1">
                         @forelse ($this->conversations as $conv)
                             @php
                                 $other = $conv->otherParticipant(auth()->user());
@@ -99,7 +99,7 @@
                                 $isSelected = (int) $activeConversationId === (int) $conv->id;
                             @endphp
                             <button type="button"
-                                    wire:click="selectConversation({{ $conv->id }})"
+                                    wire:key="conversation-{{ $conv->id }}" wire:click="selectConversation({{ $conv->id }})"
                                     class="flex w-full items-center gap-2.5 rounded-2xl p-2.5 text-right transition {{ $isSelected ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-900 text-slate-100 hover:bg-slate-800' }}">
                                 <span class="grid size-9 shrink-0 place-items-center rounded-xl text-xs font-extrabold {{ $isSelected ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300' }}">
                                     {{ mb_substr($displayName, 0, 1) }}
@@ -126,7 +126,7 @@
                 </aside>
 
                 {{-- Active Conversation Pane --}}
-                <section class="flex flex-col bg-slate-900 md:col-span-2 {{ ! $activeConversationId && ! $embedded ? 'hidden md:flex' : 'flex' }}">
+                <section class="min-h-0 min-w-0 flex-col overflow-hidden bg-slate-900 md:col-span-2 {{ ! $activeConversationId ? 'hidden md:flex' : 'flex' }}">
                     @if ($this->activeConversation)
                         @php
                             $conv = $this->activeConversation;
@@ -143,14 +143,12 @@
                             $canSend = $conv->canSendMessage(auth()->user());
                         @endphp
 
-                        <header class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-                            <div class="flex items-center gap-2.5">
-                                @if (! $embedded)
-                                    <button type="button" wire:click="$set('activeConversationId', null)" class="rounded-lg bg-slate-800 px-2 py-1 text-xs font-bold text-slate-200 md:hidden">
+                        <header class="flex shrink-0 items-center justify-between border-b border-slate-800 px-4 py-3">
+                            <div class="flex min-w-0 items-center gap-2.5">
+                                    <button type="button" aria-label="العودة للمحادثات" wire:click="$set('activeConversationId', null)" class="rounded-lg bg-slate-800 px-2 py-1 text-xs font-bold text-slate-200 md:hidden">
                                         →
                                     </button>
-                                @endif
-                                <div>
+                                <div class="min-w-0 truncate">
                                     @if ($other)
                                         <a href="{{ route('users.show', $other) }}" class="text-sm font-extrabold text-white no-underline hover:text-emerald-400">
                                             {{ $peerName }}
@@ -198,13 +196,28 @@
                         @endif
 
                         {{-- Messages --}}
-                        <div class="flex-1 space-y-2.5 overflow-y-auto bg-slate-900 p-4" id="chat-messages-scroll">
+                        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-900 p-4" id="chat-messages-scroll"
+                             wire:key="thread-{{ $conv->id }}" tabindex="0" aria-label="رسائل المحادثة"
+                             x-data="{
+                                follow: true,
+                                observer: null,
+                                bottom() { this.$el.scrollTop = this.$el.scrollHeight },
+                                init() {
+                                    this.observer = new ResizeObserver(() => { if (this.follow) this.bottom() })
+                                    this.observer.observe(this.$el.firstElementChild)
+                                    this.observer.observe(this.$el)
+                                },
+                                destroy() { this.observer.disconnect() }
+                             }"
+                             @scroll="follow = $el.scrollHeight - $el.scrollTop - $el.clientHeight < 48"
+                             @chat-message-sent.window="follow = true; $nextTick(() => bottom())">
+                          <div class="space-y-2.5">
                             @forelse ($conv->messages as $msg)
                                 @php
                                     $mine = (int) $msg->sender_id === (int) auth()->id();
                                     $attachmentUrl = $msg->attachmentUrl();
                                 @endphp
-                                <div class="flex {{ $mine ? 'justify-start' : 'justify-end' }}">
+                                <div wire:key="message-{{ $msg->id }}" class="flex {{ $mine ? 'justify-start' : 'justify-end' }}">
                                     <div class="max-w-[78%] rounded-2xl px-3.5 py-2 text-xs leading-5 {{ $mine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-slate-800 text-slate-100 rounded-bl-sm' }}">
                                         @if ($attachmentUrl)
                                             <a href="{{ $attachmentUrl }}" target="_blank" rel="noopener noreferrer" class="mb-1.5 block overflow-hidden rounded-xl border border-white/15">
@@ -212,7 +225,7 @@
                                             </a>
                                         @endif
                                         @if ($msg->body)
-                                            <p class="whitespace-pre-line text-white">{{ $msg->body }}</p>
+                                            <p class="whitespace-pre-line [overflow-wrap:anywhere] text-white">{{ $msg->body }}</p>
                                         @endif
                                         <span class="mt-1 block text-[9px] text-white/70" dir="ltr">
                                             {{ $msg->created_at?->format('H:i') }}
@@ -222,6 +235,7 @@
                             @empty
                                 <p class="py-12 text-center text-xs text-slate-400">ابدأ المحادثة الآن...</p>
                             @endforelse
+                          </div>
                         </div>
 
                         @if ($errorNotice)
@@ -240,7 +254,7 @@
                                     <button type="button" wire:click="$set('attachment', null)" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-rose-300 hover:bg-slate-700">إزالة</button>
                                 </div>
                             @endif
-                            <form wire:submit="sendMessage" class="flex items-center gap-2 border-t border-slate-800 bg-slate-950/60 p-3">
+                            <form wire:submit="sendMessage" class="flex shrink-0 items-center gap-2 border-t border-slate-800 bg-slate-950/60 p-3">
                                 <label class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-700 bg-slate-800 text-slate-300 transition hover:border-emerald-500 hover:text-emerald-300" title="إرفاق لقطة شاشة (أقل من 1MB)">
                                     <input type="file" wire:model="attachment" accept="image/*" class="hidden">
                                     <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -252,7 +266,7 @@
                                 <input type="text"
                                        wire:model="messageBody"
                                        placeholder="اكتب رسالتك هنا أو أرفق صورة..."
-                                       class="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
+                                       class="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none">
                                 <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-500">
                                     إرسال
                                 </button>
