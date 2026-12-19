@@ -44,6 +44,7 @@ Customer ──► Storefront (Blade + AJAX)
 | **Company panel** | `app/Filament/Company` | Company orders, assign driver |
 | **Notifications** | `app/Notifications` | `NewOrderNotification`, `OrderAssignedToCompany`, `OrderAssignedToDriver`, `OrderReadyForPickupNotification`, `OrderStatusChanged` |
 | **Order toasts** | `app/Livewire/OrderAlerts.php` | Recent role-specific alerts on the storefront and Filament panels |
+| **Web Push** | `app/Listeners/QueueOrderPush.php`, `app/Jobs/SendWebPush.php`, `app/Services/WebPushSender.php` | Per-device encrypted notifications after commit, delivered via `public/order-push-sw.js` |
 | **Support** | `app/Support` | `Money`, `RoleHome`, `Slug`, `DeliveryProfileSync` |
 | **Views** | `resources/views` | `layouts/app`, `home`, `cart`, `checkout`, `orders/{index,invoice,tracking}`, `stores`, `favorites`, `profile`, `payment`, `partials/product-card` |
 | **Design system** | `resources/css/marketplace.css` | Figma-derived tokens, responsive rules, motion layer |
@@ -59,6 +60,7 @@ erDiagram
     USER ||--o| VENDOR_PROFILE : owns
     USER ||--o| DELIVERY_PROFILE : "driver/manager"
     USER ||--o{ ORDER : places
+    USER ||--o{ PUSH_SUBSCRIPTION : enables
     VENDOR_PROFILE ||--o{ PRODUCT : sells
     CART ||--o{ CART_ITEM : contains
     USER ||--|| CART : has
@@ -117,6 +119,7 @@ stateDiagram-v2
 3. On a change to `ready_for_pickup`, `Order` dispatches `OrderReadyForPickupEvent`. The discovered listener notifies the reserved driver or retries assignment. Only the selected driver gets pickup instructions. The manager receives a readiness update.
 4. When a driver finishes or releases a task, `DeliveryAssignment::offerNextOrder` retries eligible unassigned orders after commit. Ready orders take priority over preparation and pending orders. Skip previous rejections.
 5. `OrderAlerts` polls every five seconds for unread order notifications from the last two minutes while the page is active. It checks current ownership and status and deduplicates toasts across tabs. Filament keeps the notifications in the bell. Customers continue to receive status updates.
+6. `NotificationSent` queues one push per subscribed device for vendor, manager and driver alerts. `OrderAlert::isCurrent` guards both toasts and push against stale assignments. Push jobs expire after five minutes. HTTP 404 and 410 responses, logout and account changes remove the affected subscription.
 
 ---
 
@@ -145,6 +148,8 @@ stateDiagram-v2
 | `/store/{store}/rate` | POST (JSON) | 1–5 stars |
 | `/checkout/fees?zone_id=` | GET (JSON) | live delivery fee |
 | `/orders/{order}/status` | GET (JSON) | live tracking poll (8 s) |
+| `/account/push` | POST, DELETE | register or disconnect this browser |
+| `/account/push/test` | POST | queue a test notification for this device |
 
 ---
 

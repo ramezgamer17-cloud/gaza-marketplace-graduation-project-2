@@ -41,7 +41,7 @@ region and each vendor's region.
 | **Delivery** | Delivery companies, drivers, membership, assignment, driver/company dashboards |
 | **Favorites** | Product favorites **and** store favorites, fully AJAX (no page reload) |
 | **Ratings** | 1–5 star store ratings with animated stars, average + count, one rating per customer |
-| **Notifications** | Database notifications (bell) for new orders, in all Filament panels |
+| **Notifications** | Filament bell, in-page alerts and optional Web Push for vendors, company managers and drivers |
 | **Auth** | Unified login, role-based redirect, Google OAuth (Socialite), account completion/upgrade |
 | **Admin** | Full CRUD, approvals, site settings (hero image/texts), delivery rates, analytics widgets |
 
@@ -130,6 +130,7 @@ Delivery is calculated **per vendor** from the pair *(customer region, vendor re
 | `store_favorites` | Store favorites (user × vendor profile) |
 | `store_ratings` | 1–5 rating per user per store |
 | `notifications` | Database notifications (order alerts) |
+| `push_subscriptions` | Encrypted browser subscriptions per device and account |
 | `site_settings` | Hero image, badge, title, accent, subtitle (single row) |
 | `sessions`, `cache`, `jobs` | Framework tables |
 
@@ -275,13 +276,26 @@ Register the same redirect URI in **Google Cloud Console → Credentials**.
 
 ---
 
+## Web Push for orders
+
+Vendors, company managers and drivers can opt in on each device from their dashboard or `/account#order-push`. Select **تفعيل الإشعارات**, allow notifications, then use **إرسال تجربة**. A queued test confirms that Laravel accepted the request. Check for the actual notification in the device notification center.
+
+1. Serve the application and its public files from the root of one HTTPS origin. Set `APP_URL` to that origin. Desktop development can use `http://127.0.0.1:8000`. A phone needs a reachable HTTPS origin. Do not use the PC's plain HTTP LAN address.
+2. Run `composer install`, `php artisan migrate` and `npm run build`. PHP needs OpenSSL, cURL and mbstring. Allow outbound HTTPS connections to browser push services.
+3. Set `VAPID_SUBJECT` to a monitored contact such as `mailto:admin@your-domain.example` or the public HTTPS site URL. The default uses `MAIL_FROM_ADDRESS`. Run `php artisan webpush:keys` once per installation or provide the pair via deployment secrets. Preserve both keys across releases and keep the private key out of Git. Refresh cached configuration and restart the workers after changes.
+4. Use `QUEUE_CONNECTION=database` and supervise a persistent worker. With the default `WEBPUSH_QUEUE=default`, the existing Laravel worker handles push. To isolate it from video processing set `WEBPUSH_QUEUE=webpush` and run `php artisan queue:work --queue=webpush --tries=3 --sleep=1 --timeout=30` alongside the default worker. On XAMPP, if OpenSSL cannot create a key, run `$env:OPENSSL_CONF='C:\xampp\apache\conf\openssl.cnf'` in PowerShell before key generation and worker startup, adjusting the path for the installation.
+5. On [iPhone and iPad with iOS/iPadOS 16.4 or later](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), add the site to the Home Screen, launch it from the icon, sign in and enable notifications there. On other devices use a [browser with Web Push support](https://developer.mozilla.org/en-US/docs/Web/API/Push_API). Each browser profile needs its own permission.
+
+Close the site tab while staying signed in, then place a test order from a separate customer session. Check the vendor, manager and assigned driver's notifications, then mark the order ready. The pickup alert replaces the waiting alert on browsers supporting notification tags. Clicking it opens the order through the usual authenticated panel. Logging out or switching accounts removes the subscription for that browser. Browser permissions, OS notification settings and background restrictions affect delivery. The bell retains the full order history.
+
+---
+
 ## ✅ Testing
 
 ```bash
 php artisan test
+node --test tests/Browser/order-push.test.mjs
 ```
-
-**Current status:** `108 passed (388 assertions)`
 
 Coverage includes: authentication & registration, Google callback handling, profile completion,
 storefront browsing, cart (including AJAX JSON responses), checkout & delivery-fee matrix,
@@ -300,7 +314,8 @@ admin screens, notifications, and mobile layout guards.
 - [x] Driver assignment screen (manual by manager) + **notification to the driver**
 - [x] Auto-assign each order to the delivery company matching the delivery zone`n- [x] Auto-assign a free driver in the same zone (company drivers first, then independent)
 - [x] Customer **order tracking timeline** (paid → preparing → on the way → delivered)
-- [x] Status-change notifications for the customer (tracking link included)`n- [ ] Status-change notifications for vendor / driver (remaining)
+- [x] Status-change notifications for the customer (tracking link included)
+- [x] Order alerts for vendors, company managers and drivers including opt-in Web Push
 
 ### 🟠 Medium priority
 - [ ] **Live search** (products & stores) with Livewire + debounce
@@ -313,7 +328,8 @@ admin screens, notifications, and mobile layout guards.
 - [ ] Redesign the invoice page to match the new Figma-based design
 - [x] Bundle sample product photos and restore missing demo images
 - [ ] MySQL-specific smoke test suite (beyond SQLite tests)
-- [ ] Queue worker for notifications, backups, monitoring
+- [x] Queued Web Push delivery
+- [ ] Production backups and monitoring
 - [ ] Deployment guide (shared host / VPS + HTTPS + cron)
 
 ---

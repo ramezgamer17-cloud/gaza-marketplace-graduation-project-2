@@ -11,6 +11,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\RoleUpgradeController;
 use App\Http\Controllers\StoreController;
 use App\Http\Controllers\StoryController;
@@ -50,6 +51,9 @@ Route::middleware('auth')->group(function () {
     Route::view('/pending', 'auth.pending')->name('pending');
 
     Route::get('/account', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('/account/push', [PushSubscriptionController::class, 'store'])->middleware('throttle:15,1,push-store')->name('push.store');
+    Route::delete('/account/push', [PushSubscriptionController::class, 'destroy'])->name('push.destroy');
+    Route::post('/account/push/test', [PushSubscriptionController::class, 'test'])->middleware('throttle:3,1,push-test')->name('push.test');
     Route::post('/account', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/account/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     Route::post('/account/complete', [ProfileController::class, 'complete'])->name('profile.complete');

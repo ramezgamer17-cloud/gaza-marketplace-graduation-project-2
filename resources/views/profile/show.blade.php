@@ -82,6 +82,8 @@
         </div>
     </section>
 
+    @include('partials.order-push')
+
     {{-- بيانات المتجر للبائع --}}
     @if ($user->vendorProfile)
         <section class="mb-4 rounded-2xl border border-gray-100 bg-white p-4">

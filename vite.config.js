@@ -8,6 +8,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/js/app.js',
+                'resources/js/order-push.js',
                 'resources/css/filament/theme.css',
             ],
             refresh: true,
