@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Events\OrderReadyForPickupEvent;
-use App\Listeners\DispatchReadyOrderListener;
 use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\Story;
@@ -17,7 +15,6 @@ use App\Policies\VendorPurchasePolicy;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -42,7 +39,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Supplier::class, SupplierPolicy::class);
         Gate::policy(VendorPurchase::class, VendorPurchasePolicy::class);
 
-        Event::listen(OrderReadyForPickupEvent::class, DispatchReadyOrderListener::class);
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            fn (): View => view('partials.order-alerts'),
+        );
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::USER_MENU_PROFILE_BEFORE,

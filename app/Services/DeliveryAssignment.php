@@ -9,7 +9,8 @@ use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\User;
 use App\Notifications\OrderAssignedToCompany;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class DeliveryAssignment
 {
@@ -21,16 +22,20 @@ class DeliveryAssignment
      */
     public function dispatch(Order $order): bool
     {
-        $company = $this->assignCompany($order);
-
-        if ($company) {
-            $this->notifyCompanyManager($order->fresh(['deliveryCompany.manager']));
-            return true;
+        if ($order->isTerminal()) {
+            return false;
         }
 
+        $previousCompany = $order->delivery_company_id;
+        $company = $this->assignCompany($order);
         $driver = $this->assignDriver($order);
+        $order->refresh();
 
-        return $driver !== null;
+        if ($company && $previousCompany !== $company->id) {
+            $this->notifyCompanyManager($order);
+        }
+
+        return $company !== null || $driver !== null;
     }
 
     /**
@@ -88,86 +93,86 @@ class DeliveryAssignment
      */
     public function assignDriver(Order $order): ?User
     {
-        if ($order->delivery_user_id && ! in_array($order->delivery_user_id, $order->rejected_delivery_driver_ids ?? [], true)) {
-            return $order->deliveryUser;
-        }
-
-        if (! $order->delivery_zone_id) {
-            return null;
-        }
-
-        $rejectedDriverIds = $order->rejected_delivery_driver_ids ?? [];
-        $activeStatuses = [
-            Order::STATUS_READY_FOR_PICKUP,
-            Order::STATUS_ASSIGNED,
-            Order::STATUS_OUT_FOR_DELIVERY,
-            Order::STATUS_PREPARING,
-        ];
-
-        $busy = fn (int $userId) => Order::query()
-            ->where('delivery_user_id', $userId)
-            ->whereIn('status', $activeStatuses)
-            ->count();
-
-        // 1. إذا كان الطلب مسنداً لشركة نشطة، نبحث أولاً بين سائقيها في نفس المنطقة
-        if ($order->delivery_company_id) {
-            $companyDrivers = DeliveryProfile::query()
-                ->where('type', DeliveryProfile::TYPE_DRIVER)
-                ->where('is_active', true)
-                ->where('company_id', $order->delivery_company_id)
-                ->whereNotIn('user_id', $rejectedDriverIds)
-                ->with('user')
-                ->get()
-                ->filter(fn (DeliveryProfile $p) => $p->user !== null);
-
-            $freeCompanyDriver = $companyDrivers
-                ->filter(fn (DeliveryProfile $p) => $busy($p->user_id) === 0)
-                ->first();
-
-            if ($freeCompanyDriver) {
-                $order->update([
-                    'delivery_user_id' => $freeCompanyDriver->user_id,
-                    'delivery_accepted_at' => null,
-                ]);
-
-                return $freeCompanyDriver->user;
+        return DB::transaction(function () use ($order) {
+            $current = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if ($current->isTerminal() || ! $current->delivery_zone_id) {
+                return null;
             }
-        }
 
-        // 2. مندوبون مستقلون في منطقة الطلب ثم في المناطق المجاورة
-        $candidateZoneIds = $this->getCandidateZones($order->delivery_zone_id);
+            if ($current->delivery_user_id) {
+                return $current->deliveryUser;
+            }
 
-        foreach ($candidateZoneIds as $zoneId) {
-            $drivers = DeliveryProfile::query()
-                ->where('type', DeliveryProfile::TYPE_DRIVER)
-                ->where('is_active', true)
-                ->where('zone_id', $zoneId)
-                ->whereNull('company_id')
-                ->whereNotIn('user_id', $rejectedDriverIds)
-                ->with('user')
-                ->get()
-                ->filter(fn (DeliveryProfile $p) => $p->user !== null);
+            $profiles = DeliveryProfile::query()->drivers()->active()
+                ->whereHas('user', fn ($query) => $query->where('is_active', true))
+                ->whereNotIn('user_id', $current->rejected_delivery_driver_ids ?? [])
+                ->orderBy('user_id');
 
-            if ($drivers->isEmpty()) {
+            if ($current->delivery_company_id) {
+                $company = (clone $profiles)->where('company_id', $current->delivery_company_id)
+                    ->whereHas('company', fn ($query) => $query->where('is_active', true));
+                if ($driver = $this->claimFreeDriver($company, $current)) {
+                    return $driver;
+                }
+            }
+
+            foreach ($this->getCandidateZones($current->delivery_zone_id) as $zone) {
+                $independent = (clone $profiles)->whereNull('company_id')->where('zone_id', $zone);
+                if ($driver = $this->claimFreeDriver($independent, $current)) {
+                    return $driver;
+                }
+            }
+
+            return null;
+        }, 3);
+    }
+
+    private function claimFreeDriver(Builder $profiles, Order $order): ?User
+    {
+        // Serialize reservations, then check current orders under the same lock.
+        foreach ($profiles->lockForUpdate()->get() as $profile) {
+            if (Order::query()->where('delivery_user_id', $profile->user_id)
+                ->whereIn('status', Order::DRIVER_BUSY_STATUSES)->lockForUpdate()->first(['id'])) {
                 continue;
             }
 
-            // ترتيب حسب الأقل انشغالاً
-            $chosen = $drivers
-                ->sortBy(fn (DeliveryProfile $p) => $busy($p->user_id))
-                ->first();
+            $order->update(['delivery_user_id' => $profile->user_id, 'delivery_accepted_at' => null]);
 
-            if ($chosen) {
-                $order->update([
-                    'delivery_user_id' => $chosen->user_id,
-                    'delivery_accepted_at' => null,
-                ]);
-
-                return $chosen->user;
-            }
+            return $profile->user;
         }
 
         return null;
+    }
+
+    public function offerNextOrder(int $driverId, int $releasedOrderId): void
+    {
+        $driver = DeliveryProfile::query()->drivers()->active()->where('user_id', $driverId)
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->whereDoesntHave('user.deliveryOrders', fn ($query) => $query->whereIn('status', Order::DRIVER_BUSY_STATUSES))
+            ->first();
+        if (! $driver) {
+            return;
+        }
+
+        $waiting = Order::query()
+            ->whereKeyNot($releasedOrderId)
+            ->whereNull('delivery_user_id')
+            ->whereNotNull('delivery_zone_id')
+            ->whereIn('status', [Order::STATUS_READY, Order::STATUS_ASSIGNED, Order::STATUS_PREPARING, Order::STATUS_CONFIRMED, Order::STATUS_PENDING])
+            ->when($driver->company_id, fn ($query, $id) => $query->where('delivery_company_id', $id))
+            ->orderByRaw('CASE WHEN status IN (?, ?) THEN 0 WHEN status = ? THEN 1 ELSE 2 END', [
+                Order::STATUS_READY, Order::STATUS_ASSIGNED, Order::STATUS_PREPARING,
+            ])->oldest()->orderBy('id');
+
+        foreach ($waiting->cursor() as $candidate) {
+            if (in_array($driverId, $candidate->rejected_delivery_driver_ids ?? [], true)) {
+                continue;
+            }
+
+            if ($this->assignDriver($candidate)?->id === $driverId) {
+                break;
+            }
+        }
     }
 
     /**

@@ -24,7 +24,7 @@ class EditOrder extends EditRecord
         if (isset($data['status']) && $data['status'] !== $record->status) {
             $machine = app(OrderStateMachine::class);
 
-            if (! $machine->actorCanTargetStatus(auth()->user(), $record, $data['status'])) {
+            if (! $machine->canTransition($record, $data['status'], auth()->user())) {
                 $data['status'] = $record->status;
             } elseif ($data['status'] === Order::STATUS_DELIVERED && ! $record->delivered_at) {
                 $data['delivered_at'] = now();

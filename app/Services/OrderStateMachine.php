@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Events\OrderReadyForPickupEvent;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -127,32 +126,30 @@ class OrderStateMachine
      */
     public function transition(Order $order, string $toStatus, ?User $actor = null, array $extra = []): Order
     {
-        if ($actor && ! $this->actorCanTargetStatus($actor, $order, $toStatus)) {
-            throw new AuthorizationException('غير مصرح لك بتحويل الطلب إلى هذه الحالة.');
-        }
+        return DB::transaction(function () use ($order, $toStatus, $actor, $extra) {
+            // Two tabs can submit the same action before either has seen the new status.
+            $current = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if ($actor && ! $this->actorCanTargetStatus($actor, $current, $toStatus)) {
+                throw new AuthorizationException('غير مصرح لك بتحويل الطلب إلى هذه الحالة.');
+            }
 
-        if (! $this->canTransition($order, $toStatus, $actor)) {
-            throw new InvalidArgumentException("انتقال غير صالح من «{$order->status}» إلى «{$toStatus}».");
-        }
+            if (! $this->canTransition($current, $toStatus, $actor)) {
+                throw new InvalidArgumentException("انتقال غير صالح من «{$current->status}» إلى «{$toStatus}».");
+            }
 
-        return DB::transaction(function () use ($order, $toStatus, $extra) {
             $attributes = array_merge($extra, ['status' => $toStatus]);
 
-            if ($toStatus === Order::STATUS_DELIVERED && ! $order->delivered_at) {
+            if ($toStatus === Order::STATUS_DELIVERED && ! $current->delivered_at) {
                 $attributes['delivered_at'] = now();
             }
 
-            if ($toStatus === Order::STATUS_CANCELLED && ! $order->cancelled_at) {
+            if ($toStatus === Order::STATUS_CANCELLED && ! $current->cancelled_at) {
                 $attributes['cancelled_at'] = now();
             }
 
-            $order->update($attributes);
+            $current->update($attributes);
 
-            if ($toStatus === Order::STATUS_READY_FOR_PICKUP) {
-                OrderReadyForPickupEvent::dispatch($order->fresh());
-            }
-
-            return $order->fresh();
-        });
+            return $order->refresh();
+        }, 3);
     }
 }

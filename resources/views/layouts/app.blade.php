@@ -456,6 +456,7 @@
 
     @auth
         @livewire('chat-widget')
+        @include('partials.order-alerts')
     @endauth
 
     {{-- تنبيه صغير (إضافة للسلة بدون إعادة تحميل) --}}

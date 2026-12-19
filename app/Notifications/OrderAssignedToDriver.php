@@ -3,7 +3,6 @@
 namespace App\Notifications;
 
 use App\Models\Order;
-use App\Support\Money;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -11,9 +10,7 @@ class OrderAssignedToDriver extends Notification
 {
     use Queueable;
 
-    public function __construct(public Order $order)
-    {
-    }
+    public function __construct(public Order $order) {}
 
     public function via(object $notifiable): array
     {
@@ -22,11 +19,21 @@ class OrderAssignedToDriver extends Notification
 
     public function toDatabase(object $notifiable): array
     {
+        if (in_array($this->order->status, [Order::STATUS_READY, Order::STATUS_ASSIGNED], true)) {
+            return (new OrderReadyForPickupNotification($this->order))->toDatabase($notifiable);
+        }
+
+        $store = $this->order->vendor?->vendorProfile?->store_name ?? 'المتجر';
+
         return [
+            'format' => 'filament',
+            'order_id' => $this->order->id,
+            'panel' => 'delivery',
+            'stage' => 'waiting',
             'title' => 'طلب جديد بانتظارك: '.$this->order->order_number,
-            'body' => $this->order->shipping_address.' — '.Money::format((float) $this->order->total),
+            'body' => "انتظر حتى يجهّز {$store} الطلب. سنُشعرك عندما يحين وقت الاستلام.",
             'icon' => 'heroicon-o-truck',
-            'color' => 'success',
+            'color' => 'info',
             'actions' => [
                 [
                     'name' => 'view',

@@ -72,6 +72,25 @@ class DeliveryProfile extends Model
         return $query->where('type', self::TYPE_DRIVER);
     }
 
+    /** @return array<int, string> */
+    public static function availableDriverOptions(?int $companyId, ?Order $order): array
+    {
+        $drivers = self::query()->drivers()->active()
+            ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->whereDoesntHave('user.deliveryOrders', fn ($query) => $query->whereIn('status', Order::DRIVER_BUSY_STATUSES))
+            ->whereNotIn('user_id', $order?->rejected_delivery_driver_ids ?? [])
+            ->with('user:id,name')
+            ->get()->pluck('user.name', 'user_id');
+
+        // Keep the current selection even if the company fell back to an independent driver.
+        if ($order?->delivery_user_id && $order->delivery_company_id === $companyId && $order->deliveryUser) {
+            $drivers->put($order->delivery_user_id, $order->deliveryUser->name);
+        }
+
+        return $drivers->sort()->all();
+    }
+
     public function scopeManagers(Builder $query): Builder
     {
         return $query->where('type', self::TYPE_MANAGER);

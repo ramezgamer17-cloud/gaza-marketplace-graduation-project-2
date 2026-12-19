@@ -3,6 +3,7 @@
 @source '../../../app/Filament/**/*';
 @source '../../../resources/views/filament/**/*';
 @source '../../../resources/views/livewire/chat-widget.blade.php';
+@source '../../../resources/views/livewire/order-alerts.blade.php';
 
 /* Bespoke Souq Gaza Filament v4 Theme + Smooth Dark/Light Mode Transitions */
 html,
