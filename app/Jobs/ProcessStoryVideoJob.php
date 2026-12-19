@@ -27,7 +27,7 @@ class ProcessStoryVideoJob implements ShouldQueue
     public function handle(): void
     {
         $story = $this->story->fresh();
-        if (! $story || $story->media_type !== Story::MEDIA_VIDEO) {
+        if (! $story || ! $story->isVideo() || $story->processing_status !== Story::STATUS_PROCESSING) {
             return;
         }
 
@@ -53,7 +53,7 @@ class ProcessStoryVideoJob implements ShouldQueue
         }
 
         $tempInput = tempnam(sys_get_temp_dir(), 'story_in_');
-        $tempOutput = tempnam(sys_get_temp_dir(), 'story_out_').'.mp4';
+        $tempOutput = tempnam(sys_get_temp_dir(), 'story_out_');
 
         try {
             file_put_contents($tempInput, Storage::disk($disk)->get($sourcePath));
@@ -73,6 +73,7 @@ class ProcessStoryVideoJob implements ShouldQueue
                 '-c:a', 'aac',
                 '-b:a', '96k',
                 '-movflags', '+faststart',
+                '-f', 'mp4',
                 $tempOutput,
             ]);
             $process->setTimeout(90);
@@ -93,10 +94,8 @@ class ProcessStoryVideoJob implements ShouldQueue
             }
 
             $processedRelative = 'stories/videos/'.Str::random(32).'.mp4';
-            Storage::disk($disk)->put($processedRelative, file_get_contents($tempOutput));
-
-            if ($sourcePath !== $processedRelative && str_contains($sourcePath, 'stories/videos/raw/')) {
-                Storage::disk($disk)->delete($sourcePath);
+            if (! Storage::disk($disk)->put($processedRelative, file_get_contents($tempOutput))) {
+                throw new \RuntimeException('Could not store processed video.');
             }
 
             $story->update([
@@ -105,6 +104,9 @@ class ProcessStoryVideoJob implements ShouldQueue
                 'file_size_bytes' => filesize($tempOutput) ?: $story->file_size_bytes,
                 'processing_status' => Story::STATUS_READY,
             ]);
+            if (str_starts_with($sourcePath, 'stories/videos/raw/')) {
+                rescue(fn () => Storage::disk($disk)->delete($sourcePath));
+            }
         } catch (Throwable $e) {
             Log::error('ProcessStoryVideoJob exception', [
                 'story_id' => $story->id,

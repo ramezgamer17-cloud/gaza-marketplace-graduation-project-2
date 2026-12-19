@@ -88,14 +88,14 @@ class GoogleAuthTest extends TestCase
     public function test_google_avatar_is_downloaded_and_stored(): void
     {
         Storage::fake('public');
-        Http::fake(['*' => Http::response('fake-image-bytes', 200)]);
+        Http::fake(['*' => Http::response(\Illuminate\Http\UploadedFile::fake()->image('avatar.jpg')->get(), 200)]);
 
         $this->mockGoogle(['email' => 'avatar.user@test.local', 'avatar' => 'https://lh3.googleusercontent.com/a/photo.jpg']);
 
         $this->get('/auth/google/callback')->assertRedirect('/account');
 
         $user = User::where('email', 'avatar.user@test.local')->firstOrFail();
-        $this->assertNotNull($user->avatar);
+        $this->assertStringEndsWith('.webp', $user->avatar);
         Storage::disk('public')->assertExists($user->avatar);
     }
 

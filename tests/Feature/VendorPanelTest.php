@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Filament\Vendor\Resources\Sections\Pages\CreateSection;
+use App\Filament\Vendor\Resources\Stories\Pages\CreateStory;
 use App\Models\Product;
+use App\Models\Story;
 use App\Models\User;
 use App\Models\VendorProfile;
 use App\Models\VendorSection;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -54,6 +58,23 @@ class VendorPanelTest extends TestCase
             '/vendor/orders',
         ] as $url) {
             $this->actingAs($vendor)->get($url)->assertSuccessful();
+        }
+    }
+
+    public function test_multiple_story_images_are_stored_as_webp_without_originals(): void
+    {
+        $disk = Storage::fake('public');
+        Livewire::actingAs($this->makeVendor())->test(CreateStory::class)
+            ->fillForm([
+                'media_type' => Story::TYPE_IMAGE,
+                'media_path' => [UploadedFile::fake()->image('one.png'), UploadedFile::fake()->image('two.jpg')],
+            ])->call('create')->assertHasNoFormErrors();
+
+        $this->assertSame(2, Story::count());
+        $this->assertCount(2, $disk->allFiles('stories'));
+        foreach (Story::all() as $story) {
+            $this->assertSame($story->media_path, $story->image);
+            $this->assertSame('image/webp', $disk->mimeType($story->media_path));
         }
     }
 

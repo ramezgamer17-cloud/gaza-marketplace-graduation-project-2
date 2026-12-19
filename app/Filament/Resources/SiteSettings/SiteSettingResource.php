@@ -2,11 +2,11 @@
 
 namespace App\Filament\Resources\SiteSettings;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Resources\SiteSettings\Pages\EditSiteSetting;
 use App\Filament\Resources\SiteSettings\Pages\ListSiteSettings;
 use App\Models\SiteSetting;
 use BackedEnum;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -30,7 +30,7 @@ class SiteSettingResource extends Resource
     {
         return $schema
             ->components([
-                FileUpload::make('hero_image')
+                MediaUpload::make('hero_image')
                     ->label('صورة الغلاف الرئيسية (الهيرو)')
                     ->image()
                     ->disk('public')

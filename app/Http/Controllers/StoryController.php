@@ -33,8 +33,8 @@ class StoryController extends Controller
 
     public function presign(Request $request, MediaOptimizationService $media): JsonResponse
     {
-        $maxBytes = (int) config('media.story.max_video_mb', 15) * 1024 * 1024;
-        $maxDuration = (int) config('media.story.max_video_seconds', 30);
+        $maxBytes = (int) config('media.story.max_video_size_kb') * 1024;
+        $maxDuration = (int) config('media.story.max_video_duration_seconds');
 
         $data = $request->validate([
             'filename' => ['required', 'string', 'max:180'],
@@ -46,7 +46,7 @@ class StoryController extends Controller
         $target = $media->createPresignedUploadTarget(
             $data['filename'],
             $data['mime_type'],
-            (int) $data['size_bytes']
+            'stories/videos/raw'
         );
 
         return response()->json($target);
@@ -73,12 +73,12 @@ class StoryController extends Controller
 
         if ($data['status'] === 'ready') {
             $story->update([
-                'processed_path' => $data['processed_path'] ?: $story->media_path,
+                'processed_path' => ($data['processed_path'] ?? null) ?: $story->media_path,
                 'processing_status' => Story::STATUS_READY,
             ]);
         } elseif ($data['status'] === 'processing') {
             $story->update(['processing_status' => Story::STATUS_PROCESSING]);
-            ProcessStoryVideoJob::dispatch($story->id);
+            ProcessStoryVideoJob::dispatch($story);
         } else {
             $story->update(['processing_status' => Story::STATUS_FAILED]);
         }

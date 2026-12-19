@@ -41,7 +41,7 @@ class RoleUpgradeController extends Controller
         if ($request->hasFile('identity_document')) {
             $file = $request->file('identity_document');
             if (str_starts_with((string) $file->getMimeType(), 'image/')) {
-                $docPath = $media->storeOptimizedImage($file, 'verification-docs', 'public');
+                $docPath = $media->storeOptimizedImage($file, 'verification-docs', 'document', 'public');
             } else {
                 $docPath = $file->store('verification-docs', 'public');
             }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Vendor\Resources\Sections;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Vendor\Resources\Sections\Pages\CreateSection;
 use App\Filament\Vendor\Resources\Sections\Pages\EditSection;
 use App\Filament\Vendor\Resources\Sections\Pages\ListSections;
@@ -11,7 +12,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -58,7 +58,7 @@ class SectionResource extends Resource
                     ->label('وصف مختصر')
                     ->rows(2),
 
-                FileUpload::make('image')
+                MediaUpload::make('image')
                     ->label('صورة القسم')
                     ->image()
                     ->disk('public')

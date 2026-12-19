@@ -2,6 +2,7 @@
 
 namespace App\Filament\Vendor\Resources\Products;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Vendor\Resources\Products\Pages\CreateProduct;
 use App\Filament\Vendor\Resources\Products\Pages\EditProduct;
 use App\Filament\Vendor\Resources\Products\Pages\ListProducts;
@@ -12,7 +13,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -97,14 +97,14 @@ class ProductResource extends Resource
                     ->default(0)
                     ->minValue(0),
 
-                FileUpload::make('thumbnail')
+                MediaUpload::make('thumbnail')
                     ->label('الصورة الرئيسية')
                     ->image()
                     ->disk('public')
                     ->directory('products')
                     ->imageEditor(),
 
-                FileUpload::make('images')
+                MediaUpload::make('images')
                     ->label('صور إضافية')
                     ->image()
                     ->multiple()

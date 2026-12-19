@@ -2,6 +2,7 @@
 
 namespace App\Filament\Vendor\Resources\Store;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Vendor\Resources\Store\Pages\EditStore;
 use App\Filament\Vendor\Resources\Store\Pages\ListStores;
 use App\Models\VendorProfile;
@@ -9,7 +10,6 @@ use App\Models\DeliveryZone;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\ColorPicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -69,7 +69,7 @@ class StoreResource extends Resource
                     ->rows(3)
                     ->columnSpanFull(),
 
-                FileUpload::make('logo')
+                MediaUpload::make('logo')
                     ->label('صورة المتجر (الشعار)')
                     ->image()
                     ->avatar()
@@ -78,7 +78,7 @@ class StoreResource extends Resource
                     ->imageEditor()
                     ->helperText('تظهر دائرية في صفحة متجرك.'),
 
-                FileUpload::make('cover')
+                MediaUpload::make('cover')
                     ->label('صورة الغلاف')
                     ->image()
                     ->disk('public')

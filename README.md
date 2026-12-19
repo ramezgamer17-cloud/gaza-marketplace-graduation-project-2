@@ -231,6 +231,25 @@ copies bundled WebP artwork into public storage and updates missing image refere
 for matching products, stores and sections. It also replaces broken local account
 images with generic artwork. Existing files and blank account avatars are preserved.
 
+### Media on a new host
+
+Enable PHP GD with WebP support. New image uploads are encoded before permanent
+storage. Conversion failures reject the upload. Story videos use MP4 with H.264
+and AAC audio. Install FFmpeg and run a Laravel queue worker for video processing.
+If FFmpeg is unavailable the worker keeps the original video.
+
+For a database with legacy public uploads, first back up the database and files,
+then pause uploads during conversion. Run the following on the matching copy.
+
+```bash
+php artisan media:convert-images          # audit only
+php artisan media:convert-images --apply  # back up, convert, update paths
+php artisan queue:work --timeout=120      # keep running under a process manager
+```
+
+Originals and the path mapping stay on the private local disk under
+`media-backups/`. Keep backups outside the public web root. Do not commit them.
+
 ### Demo accounts (password: `password`)
 
 | Role | Email | Entry |

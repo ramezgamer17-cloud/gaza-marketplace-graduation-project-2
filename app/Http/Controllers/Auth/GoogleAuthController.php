@@ -144,7 +144,7 @@ class GoogleAuthController extends \Illuminate\Routing\Controller
             }
 
             return app(\App\Services\MediaOptimizationService::class)
-                ->storeOptimizedBytes($response->body(), 'avatars', 'jpg', 'public');
+                ->storeOptimizedBytes($response->body(), 'avatars', 'avatar', 'public');
         } catch (Throwable) {
             return null;
         }

@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 use Throwable;
@@ -25,89 +26,54 @@ class MediaOptimizationService
         string $preset = 'default',
         ?string $disk = null
     ): string {
-        $targetDisk = $disk ?? $this->disk();
-        $directory = trim($directory, '/');
+        $field = match ($directory) {
+            'avatars' => 'avatar',
+            'covers' => 'cover',
+            'verification-docs' => 'identity_document',
+            default => 'attachment',
+        };
 
-        try {
-            $raw = file_get_contents($file->getRealPath());
-            if ($raw !== false) {
-                $webpBytes = $this->encodeWebp($raw, $preset);
-                if ($webpBytes !== null) {
-                    $path = $directory.'/'.Str::random(32).'.webp';
-                    Storage::disk($targetDisk)->put($path, $webpBytes);
-
-                    return $path;
-                }
-            }
-        } catch (Throwable) {
-            // في حال كانت الملفات وهمية أثناء الاختبارات أو غير قابلة للمعالجة، نحفظها مباشرة
-        }
-
-        return $file->store($directory, $targetDisk);
+        return $this->storeOptimizedBytes($file->get(), $directory, $preset, $disk, $field);
     }
 
-    /**
-     * تحويل بايتات صورة (مثل صور جوجل أو ملف مخزن) إلى WebP.
-     */
     public function storeOptimizedBytes(
         string $bytes,
         string $directory,
         string $preset = 'default',
-        string $fallbackExtension = 'jpg',
-        ?string $disk = null
+        ?string $disk = null,
+        string $field = 'image'
     ): string {
-        $targetDisk = $disk ?? $this->disk();
-        $directory = trim($directory, '/');
-
-        $webpBytes = $this->encodeWebp($bytes, $preset);
-        if ($webpBytes !== null) {
-            $path = $directory.'/'.Str::random(32).'.webp';
-            Storage::disk($targetDisk)->put($path, $webpBytes);
-
-            return $path;
+        $storage = Storage::disk($disk ?? $this->disk());
+        $webp = $this->encodeWebp($bytes, $preset);
+        if ($webp === null || ! $this->isWebp($webp)) {
+            throw ValidationException::withMessages([$field => 'تعذّر تحويل الصورة إلى WebP. جرّب صورة أخرى.']);
         }
 
-        $path = $directory.'/'.Str::random(32).'.'.$fallbackExtension;
-        Storage::disk($targetDisk)->put($path, $bytes);
+        $path = ltrim(trim($directory, '/').'/'.Str::random(32).'.webp', '/');
+        if (! $storage->put($path, $webp)) {
+            throw ValidationException::withMessages([$field => 'تعذّر تخزين الصورة. حاول مرة أخرى.']);
+        }
 
         return $path;
     }
 
-    /**
-     * تحويل ملف مخزن بالفعل على القرص إلى WebP (يُستخدم لملفات Filament المرفوعة).
-     */
+    private function isWebp(string $bytes): bool
+    {
+        return (@getimagesizefromstring($bytes)[2] ?? null) === IMAGETYPE_WEBP;
+    }
+
     public function convertStoredImageToWebp(
         ?string $path,
         string $preset = 'default',
         ?string $disk = null
     ): ?string {
-        if (blank($path)) {
+        $storage = Storage::disk($disk ?? $this->disk());
+        if (blank($path) || str_ends_with(strtolower($path), '.webp') || ! $storage->exists($path)) {
             return $path;
         }
 
-        $targetDisk = $disk ?? $this->disk();
-
-        if (str_ends_with(strtolower($path), '.webp')) {
-            return $path;
-        }
-
-        if (! Storage::disk($targetDisk)->exists($path)) {
-            return $path;
-        }
-
-        $bytes = Storage::disk($targetDisk)->get($path);
-        $webpBytes = $this->encodeWebp($bytes, $preset);
-
-        if ($webpBytes === null) {
-            return $path;
-        }
-
-        $newPath = preg_replace('/\.[^.]+$/', '.webp', $path) ?: ($path.'.webp');
-        Storage::disk($targetDisk)->put($newPath, $webpBytes);
-
-        if ($newPath !== $path) {
-            Storage::disk($targetDisk)->delete($path);
-        }
+        $newPath = $this->storeOptimizedBytes($storage->get($path), dirname($path), $preset, $disk);
+        $storage->delete($path);
 
         return $newPath;
     }
@@ -117,7 +83,7 @@ class MediaOptimizationService
      */
     public function encodeWebp(string $bytes, string $preset = 'default'): ?string
     {
-        if ($bytes === '' || strlen($bytes) < 24) {
+        if (strlen($bytes) < 24 || ! @getimagesizefromstring($bytes)) {
             return null;
         }
 
