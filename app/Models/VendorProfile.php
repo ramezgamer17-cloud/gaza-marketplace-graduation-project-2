@@ -90,10 +90,18 @@ class VendorProfile extends Model
             : $open !== $close && ($now >= $open || $now < $close);
     }
 
+    public static function displayHour(string $time): string
+    {
+        [$hour, $minute] = explode(':', $time);
+
+        return ((int) $hour % 12 ?: 12).($minute === '00' ? '' : ':'.$minute)
+            .((int) $hour < 12 ? ' صباحًا' : ' مساءً');
+    }
+
     public function assertOpen(): void
     {
         if (! $this->isOpenNow()) {
-            throw new \RuntimeException("متجر «{$this->store_name}» مغلق ولا يستقبل طلبات حاليًا. يفتح الساعة ".substr($this->opens_at, 0, 5).' بتوقيت غزة.');
+            throw new \RuntimeException("متجر «{$this->store_name}» مغلق ولا يستقبل طلبات حاليًا. يفتح الساعة ".self::displayHour($this->opens_at).' بتوقيت غزة.');
         }
     }
 

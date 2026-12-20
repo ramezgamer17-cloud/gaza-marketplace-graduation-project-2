@@ -331,7 +331,6 @@
 
                             <span class="store-copy">
                                 <h3>{{ $store->store_name }}</h3>
-                            @include('partials.store-hours', ['shop' => $store])
                                 <p>{{ $store->description ?: ($store->zone?->name ?? 'متجر على سوق غزة') }}</p>
                                 <span class="rating">
                                     <b>★</b>

@@ -70,7 +70,6 @@
                 @endif
             </div>
 
-            @include('partials.store-hours', ['shop' => $store])
             @if ($catalogOnly)
                 <a href="{{ $store ? route('stores.show', $store) : '#' }}" class="add-button catalog-link" style="text-decoration:none;background:#f1f5f9;color:#475569">
                     <span>عرض فقط</span>
@@ -79,7 +78,12 @@
                 @auth
                     <form method="POST" action="{{ route('cart.add', $product) }}" style="margin:0">
                         @csrf
-                        <button type="submit" class="add-button" aria-label="أضف {{ $product->name }} للسلة">
+                        <button type="submit" class="add-button"
+                            @if ($store?->opens_at && $store->closes_at)
+                                data-open="{{ substr($store->opens_at,0,5) }}" data-close="{{ substr($store->closes_at,0,5) }}"
+                                @disabled(! $store->isOpenNow())
+                            @endif
+                            aria-label="أضف {{ $product->name }} للسلة">
                             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path d="M12 5v14M5 12h14"/>
                             </svg>

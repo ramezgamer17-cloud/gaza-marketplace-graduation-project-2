@@ -15,7 +15,7 @@ switches.forEach(button => button.addEventListener('click', () => {
     try { localStorage.setItem('souq-theme', dark ? 'dark' : 'light'); } catch {}
 }));
 
-const badges = document.querySelectorAll('.shop-hours');
+const badges = document.querySelectorAll('.shop-hours, button.add-button[data-open]');
 if (badges.length) {
     const clock = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Gaza', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
     const start = Number(document.querySelector('[data-server-time]').dataset.serverTime) * 1000;
@@ -25,12 +25,13 @@ if (badges.length) {
         for (const badge of badges) {
             const { open, close } = badge.dataset;
             const active = open < close ? now >= open && now < close : open !== close && (now >= open || now < close);
-            badge.dataset.closed = active ? '0' : '1';
-            badge.querySelector('strong').textContent = active ? 'مفتوح' : 'مغلق';
-            const add = badge.closest('.product-card')?.querySelector('button.add-button');
-            if (add) {
+            if (badge.matches('button')) {
+                const add = badge;
                 add.disabled = !active;
                 add.title = active ? '' : 'المحل مغلق ولا يستقبل طلبات حاليًا';
+            } else {
+                badge.dataset.closed = active ? '0' : '1';
+                badge.querySelector('strong').textContent = active ? 'مفتوح' : 'مغلق';
             }
         }
     }

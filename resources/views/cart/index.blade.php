@@ -50,7 +50,6 @@
                                 </span>
                                 <span>
                                     <span class="block text-sm font-extrabold text-ink">{{ $group->vendor->vendorProfile->store_name ?? $group->vendor->name }}</span>
-                                    @include('partials.store-hours', ['shop' => $group->vendor->vendorProfile])
                                     <span class="block text-[11px] text-gray-500">{{ $group->vendor->vendorProfile?->zone?->name ?? 'غزة' }} · {{ $group->items->count() }} منتج</span>
                                 </span>
                             </a>

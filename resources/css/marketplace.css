@@ -774,8 +774,8 @@ html:has(#product-modal[open]) { overflow: hidden; }
 }
 .shop-hours { display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap; font-size:11px; padding:3px 8px; border-radius:10px; background:#d1fae5; color:#065f46; margin-block:4px }
 .shop-hours[data-closed="1"] { background:#ffe4e6; color:#9f1239 }
-.product-footer .shop-hours { order:-1; flex-basis:100%; justify-content:center }
-.product-footer:has(.shop-hours) { flex-wrap:wrap }
+.store-strip .shop-hours { color:#065f46 }
+.store-strip .shop-hours[data-closed="1"] { color:#9f1239 }
 html.dark .nav-actions .sound-toggle-btn, html.dark .trust-ico { background:#23463e; color:#87efcd; border-color:#34544d }
 .add-button:disabled { opacity:.5; cursor:not-allowed }
 .theme-switch { font-size:23px; line-height:1 }
