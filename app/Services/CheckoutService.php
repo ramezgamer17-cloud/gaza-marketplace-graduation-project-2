@@ -45,6 +45,7 @@ class CheckoutService
 
             foreach ($groups as $group) {
                 $vendorProfile = $group->vendor->vendorProfile;
+                $vendorProfile?->assertOpen();
 
                 if ($vendorProfile && ! ($vendorProfile->is_delivery_enabled ?? true)) {
                     throw new RuntimeException("متجر «{$vendorProfile->store_name}» يعمل بوضع الكتالوج والعرض فقط حاليًا.");

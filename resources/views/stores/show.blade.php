@@ -32,6 +32,10 @@
                         {{ $vendorProfile->full_address ?: 'غزة' }}
                         @if ($vendorProfile->delivery_time) · التجهيز خلال {{ $vendorProfile->delivery_time }} دقيقة @endif
                     </p>
+                    @include('partials.store-hours', ['shop' => $vendorProfile])
+                    @if ($vendorProfile->maps_url)
+                        <a class="text-sm font-bold underline" href="{{ $vendorProfile->maps_url }}" target="_blank" rel="noopener noreferrer">موقع المحل على خرائط Google ↗</a>
+                    @endif
                 </div>
             </div>
 

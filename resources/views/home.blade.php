@@ -331,6 +331,7 @@
 
                             <span class="store-copy">
                                 <h3>{{ $store->store_name }}</h3>
+                            @include('partials.store-hours', ['shop' => $store])
                                 <p>{{ $store->description ?: ($store->zone?->name ?? 'متجر على سوق غزة') }}</p>
                                 <span class="rating">
                                     <b>★</b>
@@ -398,6 +399,7 @@
                         <div>
                             <span>اختيارات {{ $store->showcaseProducts->count() }} منتج</span>
                             <h2>{{ $store->store_name }}</h2>
+                            @include('partials.store-hours', ['shop' => $store])
                         </div>
 
                         <span class="strip-cta">زيارة المتجر ←</span>

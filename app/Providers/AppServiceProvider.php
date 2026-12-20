@@ -17,7 +17,10 @@ use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\View\View;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -38,6 +41,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        VerifyEmail::toMailUsing(fn ($user, $url) => (new MailMessage)
+            ->subject('تأكيد بريدك في سوق غزة')->greeting('أهلًا بك في سوق غزة')
+            ->line('اضغط على الزر لتأكيد بريدك الإلكتروني خلال ساعة.')
+            ->action('تأكيد البريد الإلكتروني', $url)->salutation('فريق سوق غزة'));
+        ResetPassword::toMailUsing(fn ($user, $token) => (new MailMessage)
+            ->subject('تعيين كلمة مرور جديدة في سوق غزة')->greeting('أهلًا بك في سوق غزة')
+            ->line('استخدم هذا الرابط خلال '.config('auth.passwords.users.expire').' دقيقة لتغيير كلمة المرور.')
+            ->action('تعيين كلمة مرور جديدة', route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()]))
+            ->line('إذا لم تطلب تغيير كلمة المرور، تجاهل الرسالة.')->salutation('فريق سوق غزة'));
+
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::policy(Conversation::class, ConversationPolicy::class);
         Gate::policy(Story::class, StoryPolicy::class);

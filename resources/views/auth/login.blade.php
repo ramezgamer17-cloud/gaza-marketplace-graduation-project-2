@@ -22,6 +22,7 @@
             <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-8">
                 <h2 class="mb-6 text-xl font-semibold">تسجيل الدخول</h2>
 
+                @if (session('status')) <p class="mb-4 text-emerald-700">{{ session('status') }}</p> @endif
                 @if ($errors->any())
                     <div class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                         {{ $errors->first() }}
@@ -39,6 +40,7 @@
                     </div>
 
                     <div>
+                        <a class="float-left text-sm text-emerald-700 underline" href="{{ route('password.request') }}">نسيت كلمة المرور؟</a>
                         <label for="password" class="mb-1.5 block text-sm font-medium">كلمة المرور</label>
                         <input id="password" name="password" type="password" required
                                class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20">

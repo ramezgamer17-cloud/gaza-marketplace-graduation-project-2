@@ -70,6 +70,7 @@
                 @endif
             </div>
 
+            @include('partials.store-hours', ['shop' => $store])
             @if ($catalogOnly)
                 <a href="{{ $store ? route('stores.show', $store) : '#' }}" class="add-button catalog-link" style="text-decoration:none;background:#f1f5f9;color:#475569">
                     <span>عرض فقط</span>

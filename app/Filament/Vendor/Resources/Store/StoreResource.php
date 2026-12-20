@@ -5,14 +5,15 @@ namespace App\Filament\Vendor\Resources\Store;
 use App\Filament\Forms\MediaUpload;
 use App\Filament\Vendor\Resources\Store\Pages\EditStore;
 use App\Filament\Vendor\Resources\Store\Pages\ListStores;
-use App\Models\VendorProfile;
 use App\Models\DeliveryZone;
+use App\Models\VendorProfile;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
@@ -110,6 +111,18 @@ class StoreResource extends Resource
                     ->searchable()
                     ->required(),
 
+                TimePicker::make('opens_at')
+                    ->label('وقت الفتح اليومي بتوقيت غزة')->seconds(false)
+                    ->required(fn (Get $get) => filled($get('closes_at')))
+                    ->helperText('اترك الوقتين فارغين لاستقبال الطلبات طوال اليوم.'),
+                TimePicker::make('closes_at')
+                    ->label('وقت الإغلاق')->seconds(false)->different('opens_at')
+                    ->required(fn (Get $get) => filled($get('opens_at')))
+                    ->helperText('يمكن الإغلاق بعد منتصف الليل. يتوقف استقبال الطلبات عند وقت الإغلاق.'),
+                TextInput::make('maps_url')
+                    ->label('موقع المحل على خرائط Google')->url()->maxLength(2048)
+                    ->regex('~^https://(?:(?:www\.)?google\.com/maps(?:[/?]|$)|maps\.google\.com/|maps\.app\.goo\.gl/|goo\.gl/maps/)~i')
+                    ->helperText('اضغط مطولًا على مكان المحل في خرائط Google لتثبيت دبوس، ثم اختر مشاركة وانسخ الرابط هنا.')->columnSpanFull(),
                 TextInput::make('address')
                     ->label('باقي العنوان')
                     ->maxLength(255)

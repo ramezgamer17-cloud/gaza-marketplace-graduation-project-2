@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\MediaOptimizationService;
 use App\Support\Slug;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class VendorProfile extends Model
 {
@@ -41,6 +43,9 @@ class VendorProfile extends Model
         'store_type',
         'phone',
         'address',
+        'opens_at',
+        'closes_at',
+        'maps_url',
         'zone_id',
         'area_id',
         'latitude',
@@ -69,6 +74,29 @@ class VendorProfile extends Model
         return ! ($this->is_delivery_enabled ?? true);
     }
 
+    public function isOpenNow(): bool
+    {
+        if (! $this->opens_at && ! $this->closes_at) {
+            return true;
+        }
+        if (! $this->opens_at || ! $this->closes_at) {
+            return false;
+        }
+        $now = now('Asia/Gaza')->format('H:i');
+        $open = substr($this->opens_at, 0, 5);
+        $close = substr($this->closes_at, 0, 5);
+
+        return $open < $close ? $now >= $open && $now < $close
+            : $open !== $close && ($now >= $open || $now < $close);
+    }
+
+    public function assertOpen(): void
+    {
+        if (! $this->isOpenNow()) {
+            throw new \RuntimeException("متجر «{$this->store_name}» مغلق ولا يستقبل طلبات حاليًا. يفتح الساعة ".substr($this->opens_at, 0, 5).' بتوقيت غزة.');
+        }
+    }
+
     protected static function booted(): void
     {
         static::creating(function (VendorProfile $profile) {
@@ -83,7 +111,7 @@ class VendorProfile extends Model
                 $profile->is_active = false;
             }
 
-            $media = app(\App\Services\MediaOptimizationService::class);
+            $media = app(MediaOptimizationService::class);
 
             if ($profile->isDirty('logo') && $profile->logo) {
                 $profile->logo = $media->convertStoredImageToWebp($profile->logo);
@@ -125,12 +153,12 @@ class VendorProfile extends Model
         return $query->where('is_active', true);
     }
 
-    public function favorites(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function favorites(): HasMany
     {
         return $this->hasMany(StoreFavorite::class);
     }
 
-    public function ratings(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function ratings(): HasMany
     {
         return $this->hasMany(StoreRating::class);
     }

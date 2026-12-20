@@ -276,6 +276,12 @@ Register the same redirect URI in **Google Cloud Console → Credentials**.
 
 ---
 
+## Account email and store hours
+
+Set `APP_URL` to the URL customers can reach. Local development with `MAIL_MAILER=log` writes messages with sensitive links to the private Laravel log. To deliver messages from development or production, set `MAIL_MAILER=smtp`, the provider's SMTP host, port, scheme, username and password, and an authorized sender in `MAIL_FROM_ADDRESS`. Refresh Laravel configuration after changes. Password recovery starts at `/forgot-password` and email verification can be resent from `/account`.
+
+Vendors can save a Google Maps share link and daily opening and closing times in their store settings. Both times use Gaza local time. Leave both empty for all-day ordering. Earlier closing times refer to the next day. Customers can still remove items after closing.
+
 ## Web Push for orders
 
 Vendors, company managers and drivers can opt in on each device from their dashboard or `/account#order-push`. Select **تفعيل الإشعارات**, allow notifications, then use **إرسال تجربة**. A queued test confirms that Laravel accepted the request. Check for the actual notification in the device notification center.

@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Models\DeliveryCompany;
-use App\Models\DeliveryProfile;
 use App\Models\DeliveryZone;
 use App\Models\User;
 use App\Models\VendorProfile;
 use App\Support\RoleHome;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,7 +18,7 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use Spatie\Permission\Models\Role;
 
-class RegisterController extends \Illuminate\Routing\Controller
+class RegisterController extends Controller
 {
     public function create(): View
     {
@@ -91,6 +92,13 @@ class RegisterController extends \Illuminate\Routing\Controller
         });
 
         Auth::login($user);
+        try {
+            event(new Registered($user));
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return redirect()->route('profile.show')->with('error', 'تم إنشاء الحساب. تعذّر إرسال رابط التحقق، حاول مجددًا من حسابك.');
+        }
         $request->session()->regenerate();
 
         $message = $type === 'vendor'

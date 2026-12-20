@@ -82,6 +82,13 @@
         </div>
     </section>
 
+    @unless ($user->hasVerifiedEmail())
+        <form method="post" action="{{ route('verification.send') }}" class="mb-4 rounded-2xl bg-white p-4 text-sm">
+            @csrf
+            تأكد من بريدك الإلكتروني بفتح رابط التحقق المرسل إلى <bdi>{{ $user->email }}</bdi>
+            <button class="font-bold underline">إعادة إرسال رابط التحقق</button>
+        </form>
+    @endunless
     @include('partials.order-push')
 
     {{-- بيانات المتجر للبائع --}}

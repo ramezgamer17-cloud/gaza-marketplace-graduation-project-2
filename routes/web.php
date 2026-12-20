@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\Auth\AccountAccessController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CartController;
@@ -33,6 +34,10 @@ Route::redirect('/delivery/login', '/login');
 Route::redirect('/company/login', '/login');
 
 Route::middleware('guest')->group(function () {
+    Route::view('/forgot-password', 'auth.recovery')->name('password.request');
+    Route::post('/forgot-password', [AccountAccessController::class, 'send'])->middleware('throttle:5,1,recovery')->name('password.email');
+    Route::get('/reset-password/{token}', [AccountAccessController::class, 'form'])->name('password.reset');
+    Route::post('/reset-password', [AccountAccessController::class, 'reset'])->middleware('throttle:8,1,reset')->name('password.update');
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 
@@ -48,6 +53,9 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth')->group(function () {
+    Route::redirect('/email/verify', '/account')->name('verification.notice');
+    Route::get('/email/verify/{id}/{hash}', [AccountAccessController::class, 'verify'])->middleware('signed')->name('verification.verify');
+    Route::post('/email/verification-notification', [AccountAccessController::class, 'resend'])->middleware('throttle:3,1,verify')->name('verification.send');
     Route::view('/pending', 'auth.pending')->name('pending');
 
     Route::get('/account', [ProfileController::class, 'show'])->name('profile.show');

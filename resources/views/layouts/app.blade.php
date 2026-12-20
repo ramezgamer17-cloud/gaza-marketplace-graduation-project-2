@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    <script>
+        try {
+            const mode = localStorage.getItem('souq-theme');
+            document.documentElement.classList.toggle('dark', mode ? mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+        } catch {}
+    </script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -17,7 +23,7 @@
 <body class="min-h-screen bg-gray-50 text-ink antialiased">
 
     {{-- الشريط العلوي --}}
-    <header class="navbar">
+    <header class="navbar" data-server-time="{{ now()->timestamp }}">
         <div class="nav-inner">
             <div class="nav-start">
                 <button type="button" data-menu-toggle class="menu-btn" aria-label="القائمة">
@@ -26,6 +32,7 @@
                     </svg>
                 </button>
 
+                <button type="button" class="menu-btn theme-switch" data-theme-switch aria-label="الوضع الليلي" title="تبديل المظهر">☾</button>
                 <div class="brand">
                     <a href="{{ auth()->check() ? route('profile.show') : route('login') }}" class="brand-mark" aria-label="حسابي">
                         @if (auth()->check() && auth()->user()->avatar)
@@ -231,6 +238,7 @@
         <aside class="side-menu-panel fixed inset-y-0 start-0 z-10 flex w-80 max-w-[85vw] flex-col bg-white shadow-2xl">
             <div class="flex items-center justify-between border-b border-gray-100 px-4 py-4">
                 <span class="text-sm font-extrabold">القائمة</span>
+                <button type="button" class="text-sm font-bold" data-theme-switch aria-label="الوضع الليلي">الوضع الليلي</button>
                 <button type="button" data-menu-close class="grid size-8 place-items-center rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-600">
                     <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>

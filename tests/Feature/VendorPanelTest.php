@@ -105,6 +105,22 @@ class VendorPanelTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_vendor_can_save_hours_and_map_and_clear_hours(): void
+    {
+        $vendor = $this->makeVendor();
+        $zone = \App\Models\DeliveryZone::create(['name' => 'غزة', 'slug' => 'gaza']);
+        $area = \App\Models\DeliveryZone::create(['name' => 'الحي', 'slug' => 'area', 'parent_id' => $zone->id]);
+        $shop = $vendor->vendorProfile;
+        $shop->update(['zone_id' => $zone->id, 'area_id' => $area->id, 'address' => 'السوق']);
+        $form = Livewire::actingAs($vendor)->test(\App\Filament\Vendor\Resources\Store\Pages\EditStore::class, ['record' => $shop->getRouteKey()]);
+        $form->fillForm(['opens_at' => '08:00', 'closes_at' => '20:00', 'maps_url' => 'https://maps.app.goo.gl/example'])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertStringStartsWith('20:00', $shop->refresh()->closes_at);
+        $this->get(route('stores.show', $shop))->assertSee('https://maps.app.goo.gl/example');
+        $form->fillForm(['opens_at' => null, 'closes_at' => null])->call('save')->assertHasNoFormErrors();
+        $this->assertNull($shop->refresh()->opens_at);
+    }
+
     public function test_vendor_can_add_own_section(): void
     {
         $vendor = $this->makeVendor();

@@ -51,6 +51,7 @@
                         <div class="store-tile-grid">
                             <div>
                                 <h2>{{ $store->store_name }}</h2>
+                            @include('partials.store-hours', ['shop' => $store])
                                 <p>{{ $store->description ?: 'متجر على سوق غزة' }}</p>
 
                                 <div class="flex flex-wrap gap-1.5">
