@@ -300,6 +300,7 @@
                     <div class="min-w-0" data-image-field>
                         <label for="{{ $field }}" class="mb-1 block text-xs font-semibold text-gray-600">{{ $label }}</label>
                         <input id="{{ $field }}" name="{{ $field }}" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"
+                               data-max-width="{{ config("media.image.max_dimensions.$field.0") }}" data-max-height="{{ config("media.image.max_dimensions.$field.1") }}"
                                aria-describedby="{{ $field }}-feedback image-help"
                                class="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500 file:me-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary">
                         <p id="{{ $field }}-feedback" role="alert" class="mt-1 text-xs text-rose-700">{{ $errors->first($field) }}</p>
@@ -508,9 +509,49 @@
             });
 
             const save = edit.querySelector('[type="submit"]');
-            edit.addEventListener('submit', () => {
+            async function prepareProfileImage(file, input) {
+                const bitmap = await createImageBitmap(file);
+                try {
+                    const scale = Math.min(1, Number(input.dataset.maxWidth) / bitmap.width, Number(input.dataset.maxHeight) / bitmap.height);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+                    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+                    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82));
+                    if (!blob || blob.type !== 'image/webp') throw new Error('WebP unavailable');
+                    return new File([blob], `${input.name}.webp`, { type: 'image/webp' });
+                } finally {
+                    bitmap.close();
+                }
+            }
+
+            edit.addEventListener('submit', async event => {
                 save.disabled = true;
                 save.textContent = 'جارٍ حفظ التغييرات…';
+                const inputs = [...edit.querySelectorAll('[data-image-field] input')].filter(input => input.files.length);
+                if (!inputs.length) return;
+                event.preventDefault();
+                inputs.forEach(input => input.disabled = true);
+                let current;
+                try {
+                    const prepared = [];
+                    for (const input of inputs) {
+                        current = input;
+                        prepared.push(await prepareProfileImage(input.files[0], input));
+                    }
+                    inputs.forEach((input, index) => {
+                        const transfer = new DataTransfer();
+                        transfer.items.add(prepared[index]);
+                        input.files = transfer.files;
+                        input.disabled = false;
+                    });
+                    HTMLFormElement.prototype.submit.call(edit);
+                } catch (error) {
+                    inputs.forEach(input => input.disabled = false);
+                    if (current) current.closest('[data-image-field]').querySelector('[role="alert"]').textContent = 'تعذّر تجهيز الصورة في المتصفح. جرّب صورة أصغر أو متصفحًا حديثًا.';
+                    save.disabled = false;
+                    save.textContent = 'حفظ التغييرات';
+                }
             });
             window.addEventListener('pageshow', () => {
                 save.disabled = false;

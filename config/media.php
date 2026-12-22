@@ -17,6 +17,9 @@ return [
         'profile_upload_mb' => 8,
         'format' => 'webp',
         'quality' => (int) env('MEDIA_WEBP_QUALITY', 82),
+        // Bound decoded raster size before allocating GD image buffers.
+        'max_decode_pixels' => (int) env('MEDIA_MAX_DECODE_PIXELS', 4000000),
+        'max_decode_dimension' => 8192,
         'max_dimensions' => [
             'avatar' => [600, 600],
             'logo' => [600, 600],

@@ -44,6 +44,9 @@ class MediaOptimizationService
         string $field = 'image'
     ): string {
         $storage = Storage::disk($disk ?? $this->disk());
+        if ($this->exceedsDecodeLimit($bytes)) {
+            throw ValidationException::withMessages([$field => 'أبعاد الصورة كبيرة جدًا للمعالجة. صغّر الصورة ثم حاول مجددًا.']);
+        }
         $webp = $this->encodeWebp($bytes, $preset);
         if ($webp === null || ! $this->isWebp($webp)) {
             throw ValidationException::withMessages([$field => 'تعذّر تحويل الصورة إلى WebP. جرّب صورة أخرى.']);
@@ -60,6 +63,21 @@ class MediaOptimizationService
     private function isWebp(string $bytes): bool
     {
         return (@getimagesizefromstring($bytes)[2] ?? null) === IMAGETYPE_WEBP;
+    }
+
+    private function exceedsDecodeLimit(string $bytes): bool
+    {
+        $size = @getimagesizefromstring($bytes);
+        if (! $size) {
+            return false;
+        }
+
+        [$width, $height] = $size;
+
+        return $width < 1 || $height < 1
+            || $width > (int) config('media.image.max_decode_dimension', 8192)
+            || $height > (int) config('media.image.max_decode_dimension', 8192)
+            || $width * $height > (int) config('media.image.max_decode_pixels', 4000000);
     }
 
     public function convertStoredImageToWebp(
@@ -83,7 +101,7 @@ class MediaOptimizationService
      */
     public function encodeWebp(string $bytes, string $preset = 'default'): ?string
     {
-        if (strlen($bytes) < 24 || ! @getimagesizefromstring($bytes)) {
+        if (strlen($bytes) < 24 || ! @getimagesizefromstring($bytes) || $this->exceedsDecodeLimit($bytes)) {
             return null;
         }
 

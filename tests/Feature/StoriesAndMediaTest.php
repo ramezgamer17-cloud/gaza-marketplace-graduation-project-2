@@ -153,4 +153,22 @@ class StoriesAndMediaTest extends TestCase
         $this->assertStringEndsWith('.webp', $path);
         Storage::disk('public')->assertExists($path);
     }
+
+    public function test_large_raster_is_rejected_before_decoding(): void
+    {
+        Storage::fake('public');
+        // A PNG header describes a large raster without allocating one in the test.
+        $header = pack('NNCCCCC', 3000, 2000, 8, 2, 0, 0, 0);
+        $bytes = "\x89PNG\r\n\x1a\n".pack('N', strlen($header)).'IHDR'.$header.pack('N', crc32('IHDR'.$header));
+        $media = app(MediaOptimizationService::class);
+
+        $this->assertNull($media->encodeWebp($bytes, 'cover'));
+        try {
+            $media->storeOptimizedBytes($bytes, 'covers', 'cover', 'public', 'cover');
+            $this->fail('An oversized raster must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('cover', $exception->errors());
+        }
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
 }
