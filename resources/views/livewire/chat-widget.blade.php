@@ -1,4 +1,6 @@
-<div class="{{ $embedded ? 'w-full' : '' }} font-sans" dir="rtl">
+<div class="{{ $embedded ? 'w-full' : '' }} font-sans" dir="rtl"
+     x-data="{ imageUrl: '' }"
+     @chat-image-open="imageUrl = $event.detail.url; $refs.imageDialog.showModal()">
     @auth
         {{-- Chat Panel / Drawer (Dark high-contrast theme) --}}
         @if ($isOpen || $embedded)
@@ -220,9 +222,10 @@
                                 <div wire:key="message-{{ $msg->id }}" class="flex {{ $mine ? 'justify-start' : 'justify-end' }}">
                                     <div class="max-w-[78%] rounded-2xl px-3.5 py-2 text-xs leading-5 {{ $mine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-slate-800 text-slate-100 rounded-bl-sm' }}">
                                         @if ($attachmentUrl)
-                                            <a href="{{ $attachmentUrl }}" target="_blank" rel="noopener noreferrer" class="mb-1.5 block overflow-hidden rounded-xl border border-white/15">
+                                            <button type="button" @click="$dispatch('chat-image-open', { url: @js($attachmentUrl) })"
+                                                    aria-label="تكبير صورة المرفق" class="mb-1.5 block cursor-zoom-in overflow-hidden rounded-xl border border-white/15">
                                                 <img src="{{ $attachmentUrl }}" alt="مرفق صورة" class="max-h-52 w-full object-cover">
-                                            </a>
+                                            </button>
                                         @endif
                                         @if ($msg->body)
                                             <p class="whitespace-pre-line [overflow-wrap:anywhere] text-white">{{ $msg->body }}</p>
@@ -286,4 +289,14 @@
             </div>
         @endif
     @endauth
+    <dialog x-ref="imageDialog" wire:ignore @close="imageUrl = ''" @click.self="$refs.imageDialog.close()"
+            class="fixed inset-0 m-auto max-h-[94dvh] w-[min(94vw,960px)] max-w-none overflow-visible rounded-2xl border-0 bg-transparent p-0 text-white backdrop:bg-black/85">
+        <div class="relative flex items-center justify-center rounded-2xl bg-slate-950 p-2 pt-12 shadow-2xl">
+            <button type="button" autofocus @click="$refs.imageDialog.close()" aria-label="إغلاق الصورة"
+                    class="absolute end-2 top-2 grid size-9 place-items-center rounded-full bg-slate-700 text-xl hover:bg-slate-600">×</button>
+            <template x-if="imageUrl">
+                <img :src="imageUrl" alt="صورة المرفق بالحجم الكبير" class="max-h-[78dvh] max-w-full rounded-lg object-contain">
+            </template>
+        </div>
+    </dialog>
 </div>
