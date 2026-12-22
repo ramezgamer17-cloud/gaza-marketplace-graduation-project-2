@@ -25,6 +25,19 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
+// Serve the mounted public disk directly on hosts without working storage symlinks.
+Route::get('/media/public/{path}', function (string $path) {
+    abort_if(str_contains($path, '..') || str_contains($path, '\\') || str_contains($path, "\0"), 404);
+    abort_unless(preg_match('~^(avatars|covers|products|categories|sections|vendors|delivery/companies|site|demo|stories)/(?!.*(?:^|/)raw(?:/|$))[a-zA-Z0-9_./-]+\.(webp|jpe?g|png|gif|mp4|webm)$~i', $path), 404);
+    $disk = Storage::disk('public');
+    abort_unless($disk->exists($path), 404);
+
+    return response()->file($disk->path($path), [
+        'X-Content-Type-Options' => 'nosniff',
+        'Cache-Control' => 'public, max-age=3600',
+    ]);
+})->where('path', '.+')->name('media.public');
+
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/search', [HomeController::class, 'search'])->name('search');
 Route::get('/api/search/suggestions', [HomeController::class, 'suggestions'])->name('search.suggestions');

@@ -42,7 +42,7 @@ return [
             'driver' => 'local',
             'root' => storage_path('app/public'),
             // رابط نسبي حتى يعمل على أي منفذ/نطاق دون الاعتماد على APP_URL
-            'url' => '/storage',
+            'url' => '/media/public',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,

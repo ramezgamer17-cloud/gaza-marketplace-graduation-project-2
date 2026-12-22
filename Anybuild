@@ -37,7 +37,7 @@ php_serve(
     provider = "laravel",
     commands = {
         "start": "php -S 0.0.0.0:8080 -t public",
-        "after_deploy": "php artisan migrate --force",
+        "after_deploy": "php artisan app:deploy-setup",
     },
     # Runtime secrets are supplied by Wasmer. Avoid caching build-time config.
     prepare = [
