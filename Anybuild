@@ -1,7 +1,7 @@
 # Experimental Wasmer build definition. Remove this file and deploy/php-github.bzl to revert.
-load("//anybuild/tools:laravel.bzl", "laravel_config", "laravel_serve")
+load("//anybuild/tools:laravel.bzl", "laravel_config")
 load("//anybuild/tools:node.bzl", "node_build_step", "node_install_steps", "node_toolchain")
-load("//anybuild/tools:php.bzl", "php_env", "php_ini_steps")
+load("//anybuild/tools:php.bzl", "php_env", "php_ini_steps", "php_serve")
 load("//anybuild:serve.bzl", "build")
 
 config = laravel_config(schema = 1, php_version = "8.3.29", phpix = True, node_build_command = "npm run build")
@@ -30,4 +30,18 @@ application = build(
     composer = composer,
     typecho_usr = None,
 )
-laravel_serve(config, application, name = "gaza-marketplace")
+php_serve(
+    config,
+    application,
+    name = "gaza-marketplace",
+    provider = "laravel",
+    commands = {
+        "start": "php -S 0.0.0.0:8080 -t public",
+        "after_deploy": "php artisan migrate --force",
+    },
+    # Runtime secrets are supplied by Wasmer. Avoid caching build-time config.
+    prepare = [
+        workdir(app.serve_path),
+        run("mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache storage/logs bootstrap/cache"),
+    ],
+)
