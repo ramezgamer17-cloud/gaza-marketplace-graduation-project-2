@@ -1,4 +1,4 @@
-kind: wasmer.io/App.v1
+kind: wasmer.io/App.v0
 owner: ramezgamer17-cloud
 name: gaza-marketplace
 volumes:
