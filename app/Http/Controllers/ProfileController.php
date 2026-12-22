@@ -8,12 +8,14 @@ use App\Models\DeliveryZone;
 use App\Models\RoleUpgradeRequest;
 use App\Models\VendorProfile;
 use App\Services\MediaOptimizationService;
+use App\Services\AccountVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Spatie\Permission\Models\Role;
@@ -102,7 +104,7 @@ class ProfileController extends Controller
      * إكمال بيانات الحساب: التحول إلى بائع أو مندوب/مدير شركة توصيل،
      * أو استكمال بيانات الملف الموجود.
      */
-    public function complete(Request $request): RedirectResponse
+    public function complete(Request $request, AccountVerificationService $verification): RedirectResponse
     {
         $user = auth()->user();
 
@@ -117,8 +119,10 @@ class ProfileController extends Controller
             'company_id' => ['nullable', 'exists:delivery_companies,id'],
             'company_name' => ['nullable', 'string', 'max:255'],
 
-            'zone_id' => ['required', 'exists:delivery_zones,id'],
-            'area_id' => ['nullable', 'exists:delivery_zones,id'],
+            'zone_id' => ['required', Rule::exists('delivery_zones', 'id')->whereNull('parent_id')->where('is_active', true)],
+            'area_id' => ['nullable', Rule::exists('delivery_zones', 'id')->where('parent_id', $request->input('zone_id'))->where('is_active', true)],
+            'identity_document' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
+            'notes' => ['nullable', 'string', 'max:1000'],
         ], [], [
             'account_type' => 'نوع الحساب',
             'store_name' => 'اسم المتجر',
@@ -142,7 +146,7 @@ class ProfileController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($user, $validated) {
+        DB::transaction(function () use ($user, $validated, $request, $verification) {
             if ($validated['account_type'] === 'vendor') {
                 Role::firstOrCreate(['name' => 'vendor', 'guard_name' => 'web']);
 
@@ -165,6 +169,15 @@ class ProfileController extends Controller
                         'is_active' => $storeTypeChanged ? false : ($existingProfile?->is_active ?? false),
                     ]
                 );
+
+                $verification->submit($user, 'vendor', [
+                    'store_name' => $validated['store_name'],
+                    'store_type' => $validated['store_type'],
+                    'address' => $validated['address'],
+                    'zone_id' => $validated['zone_id'],
+                    'area_id' => $validated['area_id'] ?? null,
+                    'notes' => $validated['notes'] ?? null,
+                ], $request->file('identity_document'), ! ($existingProfile?->is_active && ! $storeTypeChanged));
 
                 return;
             }
@@ -207,6 +220,13 @@ class ProfileController extends Controller
                     'is_active' => $user->deliveryProfile?->is_active ?? false,
                 ]
             );
+            $verification->submit($user, $roleName, [
+                'company_id' => $companyId,
+                'company_name' => $validated['company_name'] ?? null,
+                'zone_id' => $validated['zone_id'],
+                'address' => $user->address,
+                'notes' => $validated['notes'] ?? null,
+            ], $request->file('identity_document'), ! ($user->deliveryProfile?->is_active ?? false));
         });
 
         return redirect()->route('profile.show')->with('status', 'تم حفظ بيانات الحساب. ستُراجعها الإدارة للتفعيل.');

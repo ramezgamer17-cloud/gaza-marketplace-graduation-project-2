@@ -64,6 +64,12 @@ class RoleUpgradeRequestResource extends Resource
                         default => 'warning',
                     }),
 
+                TextColumn::make('payload.notes')
+                    ->label('ملاحظات صاحب الطلب')
+                    ->placeholder('—')
+                    ->limit(60)
+                    ->toggleable(),
+
                 TextColumn::make('created_at')
                     ->label('تاريخ الطلب')
                     ->since(),
@@ -105,7 +111,7 @@ class RoleUpgradeRequestResource extends Resource
                                     ]
                                 );
                             } elseif ($record->requested_role === RoleUpgradeRequest::ROLE_DELIVERY_MANAGER) {
-                                $company = DeliveryCompany::create([
+                                $company = $user->managedCompany ?? DeliveryCompany::create([
                                     'name' => $payload['company_name'] ?: ('شركة '.$user->name),
                                     'phone' => $user->phone,
                                     'address' => $payload['address'] ?? $user->address,
@@ -113,6 +119,7 @@ class RoleUpgradeRequestResource extends Resource
                                     'manager_id' => $user->id,
                                     'is_active' => true,
                                 ]);
+                                $company->update(['is_active' => true]);
 
                                 DeliveryProfile::updateOrCreate(
                                     ['user_id' => $user->id],

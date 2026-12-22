@@ -133,10 +133,13 @@
         <p class="mt-1 text-[11px] text-gray-500">
             يمكنك تطوير حسابك إلى بائع أو مندوب توصيل/مدير شركة، أو استكمال بياناتك الناقصة من هنا.
         </p>
+        @if (old('account_type') && $errors->any())
+            <p role="alert" class="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{{ $errors->first() }}</p>
+        @endif
 
         <div class="mt-3 space-y-2">
             {{-- بائع --}}
-            <details class="rounded-2xl border border-gray-100 p-3" @if ($user->vendorProfile) open @endif>
+            <details class="rounded-2xl border border-gray-100 p-3" @if ($user->vendorProfile || old('account_type') === 'vendor') open @endif>
                 <summary class="cursor-pointer text-xs font-bold text-ink">
                     بيانات البائع / المتجر
                     @if ($user->vendorProfile)
@@ -146,7 +149,7 @@
                     @endif
                 </summary>
 
-                <form method="POST" action="{{ route('profile.complete') }}" class="mt-3 space-y-3">
+                <form method="POST" action="{{ route('profile.complete') }}" enctype="multipart/form-data" class="mt-3 space-y-3">
                     @csrf
                     <input type="hidden" name="account_type" value="vendor">
 
@@ -174,16 +177,25 @@
                                     class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
                                 <option value="">اختر…</option>
                                 @foreach ($regions as $region)
-                                    <option value="{{ $region->id }}" @selected($user->vendorProfile?->zone_id === $region->id)>{{ $region->name }}</option>
+                                    <option value="{{ $region->id }}" @selected((string) (old('account_type') === 'vendor' ? old('zone_id') : $user->vendorProfile?->zone_id) === (string) $region->id)>{{ $region->name }}</option>
                                 @endforeach
                             </select>
                         </div>
 
                         <div>
                             <label class="mb-1 block text-xs font-semibold text-gray-600">الحي <span class="text-red-500">*</span></label>
-                            <select name="area_id" data-area data-selected="{{ $user->vendorProfile?->area_id }}" required
+                            <select name="area_id" data-area required
                                     class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
                                 <option value="">اختر المنطقة أولًا…</option>
+                                @foreach ($regions as $region)
+                                    <optgroup label="{{ $region->name }}">
+                                        @foreach ($region->children as $child)
+                                            @if ($child->is_active)
+                                                <option value="{{ $child->id }}" data-parent="{{ $region->id }}" @selected((string) (old('account_type') === 'vendor' ? old('area_id') : $user->vendorProfile?->area_id) === (string) $child->id)>{{ $child->name }}</option>
+                                            @endif
+                                        @endforeach
+                                    </optgroup>
+                                @endforeach
                             </select>
                         </div>
 
@@ -195,6 +207,7 @@
                         </div>
                     </div>
 
+                    @include('profile.partials.verification-fields', ['type' => 'vendor'])
                     <button type="submit" class="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white">
                         {{ $user->vendorProfile ? 'تحديث بيانات المتجر' : 'افتح متجرًا' }}
                     </button>
@@ -202,7 +215,7 @@
             </details>
 
             {{-- توصيل --}}
-            <details class="rounded-2xl border border-gray-100 p-3" @if ($user->deliveryProfile) open @endif>
+            <details class="rounded-2xl border border-gray-100 p-3" @if ($user->deliveryProfile || old('account_type') === 'delivery') open @endif>
                 <summary class="cursor-pointer text-xs font-bold text-ink">
                     بيانات التوصيل
                     @if ($user->deliveryProfile)
@@ -212,7 +225,7 @@
                     @endif
                 </summary>
 
-                <form method="POST" action="{{ route('profile.complete') }}" class="mt-3 space-y-3">
+                <form method="POST" action="{{ route('profile.complete') }}" enctype="multipart/form-data" class="mt-3 space-y-3">
                     @csrf
                     <input type="hidden" name="account_type" value="delivery">
 
@@ -260,6 +273,7 @@
                         </div>
                     </div>
 
+                    @include('profile.partials.verification-fields', ['type' => 'delivery'])
                     <button type="submit" class="rounded-xl bg-secondary px-4 py-2 text-xs font-bold text-white">
                         {{ $user->deliveryProfile ? 'تحديث بيانات التوصيل' : 'انضم كوصول' }}
                     </button>
@@ -372,111 +386,6 @@
         </form>
     </section>
 
-    {{-- طلبات ترقية الحساب والتوثيق --}}
-    <section class="mt-5 rounded-3xl border border-gray-100 bg-white p-5 shadow-xs" x-data="{ role: '{{ old('requested_role', 'vendor') }}' }">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h2 class="text-sm font-extrabold text-ink">ترقية الحساب وطلبات التوثيق</h2>
-                <p class="text-[11px] text-gray-500">قدّم طلباً لفتح متجر، أو الانضمام كمندوب توصيل، أو تسجيل شركة توصيل بعد مراجعة الإدارة.</p>
-            </div>
-            <button type="button"
-                    onclick="window.Livewire?.dispatch('open-support-chat')"
-                    class="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
-                مراسلة الإدارة للتحقق
-            </button>
-        </div>
-
-        @if (isset($roleUpgradeRequests) && $roleUpgradeRequests->isNotEmpty())
-            <div class="mb-5 space-y-2">
-                @foreach ($roleUpgradeRequests as $req)
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs">
-                        <div>
-                            <strong class="text-ink">{{ \App\Models\RoleUpgradeRequest::roleLabels()[$req->requested_role] ?? $req->requested_role }}</strong>
-                            <span class="mx-1 text-gray-400">·</span>
-                            <span class="text-gray-500">{{ $req->created_at?->diffForHumans() }}</span>
-                            @if ($req->admin_notes)
-                                <p class="mt-1 text-[11px] text-rose-600">ملاحظة الإدارة: {{ $req->admin_notes }}</p>
-                            @endif
-                        </div>
-                        <span class="rounded-full px-3 py-1 text-[11px] font-bold {{ match($req->status) {
-                            'approved' => 'bg-emerald-100 text-emerald-800',
-                            'rejected' => 'bg-rose-100 text-rose-700',
-                            'under_review' => 'bg-sky-100 text-sky-700',
-                            default => 'bg-amber-100 text-amber-800',
-                        } }}">
-                            {{ \App\Models\RoleUpgradeRequest::statusLabels()[$req->status] ?? $req->status }}
-                        </span>
-                    </div>
-                @endforeach
-            </div>
-        @endif
-
-        <form method="POST" action="{{ route('profile.role-requests.store') }}" enctype="multipart/form-data" class="space-y-4">
-            @csrf
-
-            <div class="grid gap-3 sm:grid-cols-3">
-                <label class="cursor-pointer">
-                    <input type="radio" name="requested_role" value="vendor" x-model="role" class="peer sr-only">
-                    <span class="block rounded-xl border-2 border-gray-100 px-3 py-2.5 text-center text-xs font-bold peer-checked:border-primary peer-checked:bg-primary/5">بائع / فتح متجر</span>
-                </label>
-                <label class="cursor-pointer">
-                    <input type="radio" name="requested_role" value="delivery" x-model="role" class="peer sr-only">
-                    <span class="block rounded-xl border-2 border-gray-100 px-3 py-2.5 text-center text-xs font-bold peer-checked:border-primary peer-checked:bg-primary/5">مندوب توصيل</span>
-                </label>
-                <label class="cursor-pointer">
-                    <input type="radio" name="requested_role" value="delivery_manager" x-model="role" class="peer sr-only">
-                    <span class="block rounded-xl border-2 border-gray-100 px-3 py-2.5 text-center text-xs font-bold peer-checked:border-primary peer-checked:bg-primary/5">مدير شركة توصيل</span>
-                </label>
-            </div>
-
-            <div class="grid gap-3 sm:grid-cols-2" x-show="role === 'vendor'">
-                <div>
-                    <label class="mb-1 block text-xs font-semibold text-gray-600">اسم المتجر</label>
-                    <input name="store_name" value="{{ old('store_name') }}" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-semibold text-gray-600">نوع المتجر</label>
-                    <select name="store_type" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
-                        <option value="">اختر النوع…</option>
-                        @foreach ($storeTypes as $val => $lbl)
-                            <option value="{{ $val }}">{{ $lbl }}</option>
-                        @endforeach
-                    </select>
-                </div>
-            </div>
-
-            <div x-show="role === 'delivery_manager'">
-                <label class="mb-1 block text-xs font-semibold text-gray-600">اسم شركة التوصيل</label>
-                <input name="company_name" value="{{ old('company_name') }}" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm">
-            </div>
-
-            <div x-show="role === 'delivery'">
-                <label class="mb-1 block text-xs font-semibold text-gray-600">شركة التوصيل (اختياري)</label>
-                <select name="company_id" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
-                    <option value="">مستقل (بدون شركة)</option>
-                    @foreach ($companies as $company)
-                        <option value="{{ $company->id }}">{{ $company->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="grid gap-3 sm:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-semibold text-gray-600">وثيقة التحقق / الهوية (اختياري)</label>
-                    <input type="file" name="identity_document" accept="image/*,.pdf" class="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-semibold text-gray-600">ملاحظات إضافية</label>
-                    <input name="notes" value="{{ old('notes') }}" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" placeholder="أي تفاصيل تساعد في التحقق">
-                </div>
-            </div>
-
-            <button type="submit" class="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white transition hover:bg-primary-600">
-                إرسال طلب الترقية للمراجعة
-            </button>
-        </form>
-    </section>
-
 @endsection
 
 @push('scripts')
@@ -558,32 +467,27 @@
                 save.textContent = 'حفظ التغييرات';
             });
 
-            const areas = @json($regions->mapWithKeys(fn ($region) => [$region->id => $region->children->map(fn ($child) => ['id' => $child->id, 'name' => $child->name])]));
+        });
+    </script>
 
-            document.querySelectorAll('[data-zone]').forEach((zone) => {
-                const form = zone.closest('form');
-                const area = form?.querySelector('[data-area]');
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('[data-zone]').forEach(function (zone) {
+                const area = zone.closest('form')?.querySelector('[data-area]');
                 if (!area) return;
-
-                const fill = () => {
-                    const selected = area.dataset.selected;
-                    const list = areas[zone.value] || [];
-                    area.innerHTML = '<option value="">اختر الحي…</option>';
-                    list.forEach((item) => {
-                        const opt = document.createElement('option');
-                        opt.value = item.id;
-                        opt.textContent = item.name;
-                        if (selected && String(item.id) === String(selected)) opt.selected = true;
-                        area.appendChild(opt);
+                const placeholder = area.options[0].cloneNode(true);
+                const options = Array.from(area.querySelectorAll('option[data-parent]')).map(option => option.cloneNode(true));
+                function fill(selected) {
+                    area.replaceChildren(placeholder.cloneNode(true));
+                    options.filter(option => option.dataset.parent === zone.value).forEach(function (option) {
+                        const copy = option.cloneNode(true);
+                        copy.selected = String(copy.value) === String(selected);
+                        area.appendChild(copy);
                     });
-                };
-
-                zone.addEventListener('change', () => {
-                    area.dataset.selected = '';
-                    fill();
-                });
-
-                fill();
+                }
+                const selected = area.value;
+                fill(selected);
+                zone.addEventListener('change', function () { fill(''); });
             });
         });
     </script>

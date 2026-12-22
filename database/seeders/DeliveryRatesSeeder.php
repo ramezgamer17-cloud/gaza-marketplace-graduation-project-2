@@ -15,6 +15,7 @@ class DeliveryRatesSeeder extends Seeder
     {
         $zones = DeliveryZone::query()
             ->whereNull('parent_id')
+            ->whereIn('name', ['الشمال', 'الوسطى', 'الجنوب'])
             ->orderBy('sort_order')
             ->get();
 
@@ -25,11 +26,8 @@ class DeliveryRatesSeeder extends Seeder
         }
 
         // ترتيب المناطق: الشمال (0)، الوسطى (1)، الجنوب (2)
-        $positions = [];
-
-        foreach ($zones->values() as $index => $zone) {
-            $positions[$zone->id] = $index;
-        }
+        $order = array_flip(['الشمال', 'الوسطى', 'الجنوب']);
+        $positions = $zones->mapWithKeys(fn ($zone) => [$zone->id => $order[$zone->name]])->all();
 
         foreach ($zones as $customerZone) {
             foreach ($zones as $vendorZone) {
@@ -41,7 +39,7 @@ class DeliveryRatesSeeder extends Seeder
                     default => 15,
                 };
 
-                DeliveryRate::updateOrCreate(
+                DeliveryRate::firstOrCreate(
                     [
                         'customer_zone_id' => $customerZone->id,
                         'vendor_zone_id' => $vendorZone->id,
