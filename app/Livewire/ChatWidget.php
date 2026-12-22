@@ -10,6 +10,7 @@ use App\Services\MediaOptimizationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -22,9 +23,15 @@ class ChatWidget extends Component
 
     public bool $isOpen = false;
 
+    #[Locked]
     public ?int $activeConversationId = null;
 
     public string $messageBody = '';
+
+    #[Locked]
+    public ?int $editingMessageId = null;
+
+    public string $editedBody = '';
 
     public $attachment = null;
 
@@ -132,8 +139,15 @@ class ChatWidget extends Component
     public function closeWidget(): void
     {
         if (! $this->embedded) {
+            $this->cancelEdit();
             $this->isOpen = false;
         }
+    }
+
+    public function backToConversations(): void
+    {
+        $this->cancelEdit();
+        $this->activeConversationId = null;
     }
 
     public function selectConversation(int $conversationId): void
@@ -148,9 +162,49 @@ class ChatWidget extends Component
             return;
         }
 
+        $this->cancelEdit();
         $this->activeConversationId = $conversation->id;
         $this->errorNotice = null;
         app(ChatService::class)->markAsRead($conversation, $user);
+    }
+
+    private function currentThread(): Conversation
+    {
+        abort_unless(auth()->check() && $this->activeConversationId, 403);
+
+        return Conversation::findOrFail($this->activeConversationId);
+    }
+
+    public function startEdit(int $messageId, ChatService $chat): void
+    {
+        $message = $chat->ownMessage($this->currentThread(), auth()->user(), $messageId);
+        $this->resetValidation('editedBody');
+        $this->editingMessageId = $message->id;
+        $this->editedBody = $message->body ?? '';
+    }
+
+    public function cancelEdit(): void
+    {
+        $this->reset('editingMessageId', 'editedBody');
+        $this->resetValidation('editedBody');
+    }
+
+    public function saveEdit(ChatService $chat): void
+    {
+        if ($this->editingMessageId === null) {
+            return;
+        }
+
+        $chat->editMessage($this->currentThread(), auth()->user(), $this->editingMessageId, $this->editedBody);
+        $this->cancelEdit();
+    }
+
+    public function deleteMessage(int $messageId, bool $imageOnly = false): void
+    {
+        app(ChatService::class)->deleteMessage($this->currentThread(), auth()->user(), $messageId, $imageOnly);
+        if ($this->editingMessageId === $messageId) {
+            $this->cancelEdit();
+        }
     }
 
     public function sendMessage(): void
@@ -262,7 +316,7 @@ class ChatWidget extends Component
             'participantTwo.deliveryProfile',
             'participantTwo.roles',
             'order.customer',
-            'messages.sender',
+            'messages' => fn ($query) => $query->orderBy('id'),
         ])->find($this->activeConversationId);
 
         if ($conversation && $conversation->hasParticipant(auth()->user())) {

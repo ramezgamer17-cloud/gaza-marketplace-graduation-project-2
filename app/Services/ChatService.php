@@ -10,6 +10,8 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class ChatService
 {
@@ -135,6 +137,69 @@ class ChatService
             MessageSent::dispatch($message);
 
             return $message;
+        });
+    }
+
+    public function ownMessage(Conversation $conversation, User $sender, int $id): Message
+    {
+        Gate::forUser($sender)->authorize('sendMessage', $conversation);
+
+        return $conversation->messages()->where('sender_id', $sender->id)->find($id)
+            ?? throw new AuthorizationException('الرسالة غير متاحة للتعديل أو الحذف.');
+    }
+
+    public function editMessage(Conversation $conversation, User $sender, int $id, string $body): void
+    {
+        DB::transaction(function () use ($conversation, $sender, $id, $body) {
+            $conversation = Conversation::lockForUpdate()->findOrFail($conversation->id);
+            $message = $this->ownMessage($conversation, $sender, $id);
+            $body = trim($body);
+            if (mb_strlen($body) > 2000 || ($body === '' && ! $message->attachment_path)) {
+                throw ValidationException::withMessages(['editedBody' => 'اكتب رسالة من 1 إلى 2000 حرف.']);
+            }
+
+            $message->body = $body === '' ? null : $body;
+            if ($message->isDirty('body')) {
+                $message->edited_at = now();
+                $message->save();
+            }
+        });
+    }
+
+    public function deleteMessage(Conversation $conversation, User $sender, int $id, bool $imageOnly = false): void
+    {
+        DB::transaction(function () use ($conversation, $sender, $id, $imageOnly) {
+            $conversation = Conversation::lockForUpdate()->findOrFail($conversation->id);
+            $message = $this->ownMessage($conversation, $sender, $id);
+            $path = $message->attachment_path;
+            $disk = $message->attachment_disk ?: 'public';
+
+            if ($imageOnly) {
+                if (! $path || blank($message->body)) {
+                    return;
+                }
+                $message->update(['attachment_path' => null, 'attachment_disk' => null, 'edited_at' => now()]);
+            } else {
+                $message->delete();
+                $conversation->update(['last_message_at' => $conversation->messages()->max('created_at')]);
+            }
+
+            // Only remove chat files, and only after a successful database commit.
+            if ($path && in_array($disk, ['local', 'public'], true) && dirname($path) === 'chat-attachments') {
+                DB::afterCommit(function () use ($disk, $path) {
+                    $shared = Message::where('attachment_path', $path)
+                        ->where(function ($query) use ($disk) {
+                            $query->where('attachment_disk', $disk);
+                            if ($disk === 'public') {
+                                $query->orWhereNull('attachment_disk');
+                            }
+                        })->exists();
+
+                    if (! $shared && ! Storage::disk($disk)->delete($path)) {
+                        logger()->warning('Unable to remove a detached chat image.', ['disk' => $disk]);
+                    }
+                });
+            }
         });
     }
 

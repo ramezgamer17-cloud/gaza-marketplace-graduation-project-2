@@ -17,11 +17,12 @@ class Message extends Model
         'attachment_path',
         'attachment_disk',
         'read_at',
+        'edited_at',
     ];
 
     protected function casts(): array
     {
-        return ['read_at' => 'datetime'];
+        return ['read_at' => 'datetime', 'edited_at' => 'datetime'];
     }
 
     public function conversation(): BelongsTo
