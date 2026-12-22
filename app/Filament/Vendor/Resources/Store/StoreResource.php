@@ -81,11 +81,9 @@ class StoreResource extends Resource
 
                 MediaUpload::make('cover')
                     ->label('صورة الغلاف')
-                    ->image()
+                    ->storeCover()
                     ->disk('public')
-                    ->directory('vendors/covers')
-                    ->imageEditor()
-                    ->helperText('الصورة العريضة أعلى صفحة متجرك.'),
+                    ->directory('vendors/covers'),
 
                 ColorPicker::make('theme_color')
                     ->label('لون المتجر'),

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Vendor\Resources\Sections\Pages\CreateSection;
+use App\Filament\Vendor\Resources\Store\Pages\EditStore;
 use App\Filament\Vendor\Resources\Stories\Pages\CreateStory;
 use App\Models\Product;
 use App\Models\Story;
@@ -76,6 +77,50 @@ class VendorPanelTest extends TestCase
             $this->assertSame($story->media_path, $story->image);
             $this->assertSame('image/webp', $disk->mimeType($story->media_path));
         }
+    }
+
+    public function test_store_cover_is_cropped_without_changing_the_personal_cover_preset(): void
+    {
+        $disk = Storage::fake('public');
+        $vendor = $this->makeVendor();
+        $zone = \App\Models\DeliveryZone::create(['name' => 'الشمال']);
+        $area = $zone->children()->create(['name' => 'جباليا']);
+        $shop = $vendor->vendorProfile;
+        $shop->update(['zone_id' => $zone->id, 'area_id' => $area->id, 'address' => 'السوق']);
+        Livewire::actingAs($vendor)->test(EditStore::class, ['record' => $shop->getRouteKey()])
+            ->assertFormFieldExists('cover', fn ($field) => $field->getAutomaticallyCropImagesAspectRatio() === '3:1'
+                && $field->getAutomaticallyResizeImagesWidth() === '1620'
+                && $field->getAutomaticallyResizeImagesHeight() === '540' && $field->hasImageEditor())
+            ->fillForm(['cover' => UploadedFile::fake()->image('panorama.jpg', 3500, 900)])
+            ->call('save')->assertHasNoFormErrors();
+        $path = $shop->fresh()->cover;
+        $this->assertSame('image/webp', $disk->mimeType($path));
+        $this->assertSame([1620, 540], array_slice(getimagesizefromstring($disk->get($path)), 0, 2));
+        $this->assertSame([1600, 900], config('media.image.max_dimensions.cover'));
+    }
+
+    public function test_story_images_have_a_five_megabyte_limit_per_file_and_preserve_wide_framing(): void
+    {
+        $disk = Storage::fake('public');
+        $vendor = $this->makeVendor();
+        Livewire::actingAs($vendor)->test(CreateStory::class)
+            ->assertFormFieldExists('story-file-image', fn ($field) => $field->getMaxSize() === 5120
+                && $field->getAutomaticallyResizeImagesMode() === 'contain' && $field->hasImageEditor())
+            ->fillForm(['media_type' => 'image', 'media_path' => [
+                UploadedFile::fake()->image('wide.jpg', 3200, 800)->size(5120),
+                UploadedFile::fake()->image('square.png')->size(3100),
+            ]])->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseCount('stories', 2);
+        $this->assertSame([1080, 270], array_slice(getimagesizefromstring($disk->get(Story::first()->media_path)), 0, 2));
+        Livewire::actingAs($vendor)->test(CreateStory::class)
+            ->fillForm(['media_type' => 'image', 'media_path' => [
+                UploadedFile::fake()->image('small.jpg'),
+                UploadedFile::fake()->image('large.jpg')->size(5121),
+            ]])->call('create')->assertHasFormErrors(['media_path']);
+        $this->assertDatabaseCount('stories', 2);
+        Livewire::actingAs($vendor)->test(CreateStory::class)->fillForm(['media_type' => 'video'])
+            ->assertFormFieldExists('story-file-video', fn ($field) => $field->getMaxSize() === 15360
+                && ! $field->hasImageEditor() && $field->getAutomaticallyResizeImagesWidth() === null);
     }
 
     public function test_vendor_sees_only_own_products(): void

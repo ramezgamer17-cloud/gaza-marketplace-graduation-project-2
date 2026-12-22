@@ -24,6 +24,7 @@ return [
             'avatar' => [600, 600],
             'logo' => [600, 600],
             'cover' => [1600, 900],
+            'store_cover' => [1620, 540],
             'product' => [1200, 1200],
             'story' => [1080, 1920],
             'document' => [1600, 1600],
@@ -40,7 +41,7 @@ return [
         'ttl_hours' => 24,
         'max_video_size_kb' => 15360, // 15 MB
         'max_video_duration_seconds' => 30,
-        'max_image_size_kb' => 8192,
+        'max_image_size_kb' => 5120,
     ],
 
     'video' => [

@@ -54,7 +54,9 @@ class StoryResource extends Resource
                 ->live(),
 
             MediaUpload::make('media_path')
-                ->label('ملف القصة (يمكنك رفع عدة صور معاً)')
+                ->key(fn ($get) => 'story-file-'.($get('media_type') ?? Story::TYPE_IMAGE))
+                ->label('ملف القصة')
+                ->storyImages()
                 ->disk(config('media.disk', 'public'))
                 ->directory(fn ($get) => $get('media_type') === Story::TYPE_VIDEO ? 'stories/videos/raw' : 'stories')
                 ->visibility('public')
@@ -65,7 +67,9 @@ class StoryResource extends Resource
                     : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
                 ->maxSize(fn ($get) => $get('media_type') === Story::TYPE_VIDEO
                     ? config('media.story.max_video_size_kb') : config('media.story.max_image_size_kb'))
-                ->helperText('تنتهي صلاحية القصة تلقائياً بعد 24 ساعة. عند رفع أكثر من صورة، يتم دمجها تلقائياً في قصة متجرك بمؤقت 10 ثوانٍ لكل صورة.')
+                ->helperText(fn ($get) => $get('media_type') === Story::TYPE_VIDEO
+                    ? 'فيديو حتى 30 ثانية و15 ميجابايت. تنتهي القصة بعد 24 ساعة.'
+                    : 'حتى 5 ميجابايت لكل صورة. نضبط الأبعاد تلقائيًا ويمكنك القص بالقلم. تظهر كل صورة 10 ثوانٍ وتنتهي القصة بعد 24 ساعة.')
                 ->required()
                 ->columnSpanFull(),
 

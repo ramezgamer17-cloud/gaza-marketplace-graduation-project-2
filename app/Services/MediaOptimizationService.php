@@ -112,7 +112,11 @@ class MediaOptimizationService
             [$maxW, $maxH] = config("media.image.max_dimensions.{$preset}")
                 ?? config('media.image.max_dimensions.default', [1400, 1400]);
 
-            $image->scaleDown(width: $maxW, height: $maxH);
+            if ($preset === 'store_cover') {
+                $image->coverDown($maxW, $maxH);
+            } else {
+                $image->scaleDown(width: $maxW, height: $maxH);
+            }
             $quality = (int) config('media.image.quality', 82);
 
             return (string) $image->toWebp($quality);
