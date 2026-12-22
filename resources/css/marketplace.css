@@ -778,8 +778,20 @@ html:has(#product-modal[open]) { overflow: hidden; }
 .store-strip .shop-hours[data-closed="1"] { color:#9f1239 }
 html.dark .nav-actions .sound-toggle-btn, html.dark .trust-ico { background:#23463e; color:#87efcd; border-color:#34544d }
 .add-button:disabled { opacity:.5; cursor:not-allowed }
-.theme-switch { font-size:23px; line-height:1 }
-@media(max-width:1024px) { .theme-switch { display:none } }
+.nav-actions .theme-switch { background:#e7f6f0; color:#056047; flex:none; cursor:pointer }
+html.dark .nav-actions .theme-switch { background:#29423a; color:#ffda81 }
+.theme-switch :is(.sun,.moon) { transform-origin:center }
+html.dark .theme-switch .moon, html:not(.dark) .theme-switch .sun { opacity:0; transform:rotate(-100deg) scale(.25) }
+@media(prefers-reduced-motion:no-preference) {
+    .theme-switch :is(.sun,.moon) { transition:opacity .2s,transform .35s cubic-bezier(.2,.8,.3,1.2) }
+}
+@media(min-width:1001px) and (max-width:1190px) { .nav-actions .nav-action span { display:none } }
+@media(max-width:400px) {
+    .nav-actions .nav-action { padding-inline:6px }
+    .nav-start,.brand { gap:4px }
+    .brand-text { font-size:17px }
+}
+@media(max-width:345px) { .brand-text { font-size:14px } .nav-inner { gap:4px } }
 html.dark { color-scheme:dark; --ink:#eef9f6; --muted:#acc5bf; --line:#29463f; --surface:#142e29; --paper:#0a1b19; --color-ink:#eef9f6 }
 html.dark body, html.dark :is(.stores-section,.picks-section,.bg-gray-50,.bg-slate-50) { background:#091916; color:#ecf8f5 }
 html.dark :is(.navbar,.mobile-nav,.category-card,.store-card,.store-tile,.store-tile-body,.product-card,.panel,.trust-strip,.trust-item,.glass-card,.bg-white,.side-menu-panel,.store-rating-panel,.carousel-controls button,.btn-ghost,.qty-btn,#product-modal) {

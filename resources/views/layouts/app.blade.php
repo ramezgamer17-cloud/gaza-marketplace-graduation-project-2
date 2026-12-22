@@ -32,7 +32,6 @@
                     </svg>
                 </button>
 
-                <button type="button" class="menu-btn theme-switch" data-theme-switch aria-label="الوضع الليلي" title="تبديل المظهر">☾</button>
                 <div class="brand">
                     <a href="{{ auth()->check() ? route('profile.show') : route('login') }}" class="brand-mark" aria-label="حسابي">
                         @if (auth()->check() && auth()->user()->avatar)
@@ -134,6 +133,12 @@
                         @endif
                     </button>
                 @endauth
+                <button type="button" class="menu-btn theme-switch" data-theme-switch aria-label="الوضع الليلي" title="تبديل المظهر">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+                        <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+                    </svg>
+                </button>
             </div>
 
             <form action="{{ route('home') }}" method="GET" class="search-box mobile-search">
@@ -238,7 +243,6 @@
         <aside class="side-menu-panel fixed inset-y-0 start-0 z-10 flex w-80 max-w-[85vw] flex-col bg-white shadow-2xl">
             <div class="flex items-center justify-between border-b border-gray-100 px-4 py-4">
                 <span class="text-sm font-extrabold">القائمة</span>
-                <button type="button" class="text-sm font-bold" data-theme-switch aria-label="الوضع الليلي">الوضع الليلي</button>
                 <button type="button" data-menu-close class="grid size-8 place-items-center rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-600">
                     <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>

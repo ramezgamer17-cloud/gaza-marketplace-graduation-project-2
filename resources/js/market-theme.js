@@ -4,8 +4,7 @@ function renderTheme() {
     const dark = root.classList.contains('dark');
     switches.forEach(button => {
         button.setAttribute('aria-pressed', String(dark));
-        button.textContent = button.classList.contains('theme-switch')
-            ? (dark ? '☀' : '☾') : (dark ? '☀ الوضع النهاري' : '☾ الوضع الليلي');
+        button.title = dark ? 'تفعيل الوضع النهاري' : 'تفعيل الوضع الليلي';
     });
 }
 renderTheme();
