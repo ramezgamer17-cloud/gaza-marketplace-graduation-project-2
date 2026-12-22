@@ -1,0 +1,4 @@
+# Experimental build configuration for providers that honor project mise settings.
+# Remove this file to revert to the hosting provider's default PHP installation.
+[tools]
+"github:adwinying/php" = "8.3.29"
