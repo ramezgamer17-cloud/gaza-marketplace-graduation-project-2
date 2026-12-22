@@ -1,3 +1,6 @@
+kind: wasmer.io/App.v1
+owner: ramezgamer17-cloud
+name: gaza-marketplace
 volumes:
   - name: marketplace-uploads
     mount: /app/storage/app/public
