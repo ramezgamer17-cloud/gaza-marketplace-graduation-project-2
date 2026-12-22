@@ -49,6 +49,7 @@ Customer ──► Storefront (Blade + AJAX)
 | **Views** | `resources/views` | `layouts/app`, `home`, `cart`, `checkout`, `orders/{index,invoice,tracking}`, `stores`, `favorites`, `profile`, `payment`, `partials/product-card` |
 | **Design system** | `resources/css/marketplace.css` | Figma-derived tokens, responsive rules, motion layer |
 | **Media** | `app/Filament/Forms/MediaUpload.php`, `app/Services/MediaOptimizationService.php` | WebP uploads, legacy migration via `media:convert-images`, video stories via `ProcessStoryVideoJob` |
+| **Private documents** | `app/Console/Commands/SecureIdentityDocuments.php`, `RoleUpgradeController` | Private identity uploads, admin-only downloads and migration of legacy public copies |
 | **Routes** | `routes/web.php` | Storefront + AJAX endpoints + panels auto-registered by Filament |
 
 ---

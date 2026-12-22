@@ -1,3 +1,5 @@
 volumes:
   - name: marketplace-uploads
     mount: /app/storage/app/public
+  - name: marketplace-private
+    mount: /app/storage/app/private

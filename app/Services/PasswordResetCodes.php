@@ -41,7 +41,7 @@ class PasswordResetCodes
         }
 
         $code = (string) random_int(100000, 999999);
-        $issued = DB::transaction(function () use ($email, $code) {
+        $issued = DB::transaction(function () use ($email, &$code) {
             $now = now();
             $inserted = DB::table('password_reset_codes')->insertOrIgnore([
                 'email' => $email, 'code_hash' => $this->digest($email, $code),
@@ -53,6 +53,9 @@ class PasswordResetCodes
             $row = DB::table('password_reset_codes')->where('email', $email)->lockForUpdate()->first();
             if (! $row || $now->diffInSeconds($row->sent_at, true) < 60) {
                 return false;
+            }
+            while (hash_equals($row->code_hash, $this->digest($email, $code))) {
+                $code = (string) random_int(100000, 999999);
             }
             DB::table('password_reset_codes')->where('email', $email)->update([
                 'code_hash' => $this->digest($email, $code), 'attempts' => 0,

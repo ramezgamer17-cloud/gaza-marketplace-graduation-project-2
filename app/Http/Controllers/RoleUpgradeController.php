@@ -41,9 +41,9 @@ class RoleUpgradeController extends Controller
         if ($request->hasFile('identity_document')) {
             $file = $request->file('identity_document');
             if (str_starts_with((string) $file->getMimeType(), 'image/')) {
-                $docPath = $media->storeOptimizedImage($file, 'verification-docs', 'document', 'public');
+                $docPath = $media->storeOptimizedImage($file, 'verification-docs', 'document', 'local');
             } else {
-                $docPath = $file->store('verification-docs', 'public');
+                $docPath = $file->store('verification-docs', 'local');
             }
         }
 
@@ -62,6 +62,7 @@ class RoleUpgradeController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ],
             'identity_document' => $docPath,
+            'identity_document_disk' => $docPath ? 'local' : null,
         ]);
 
         try {

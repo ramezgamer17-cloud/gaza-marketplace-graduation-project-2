@@ -31,6 +31,7 @@ class RoleUpgradeRequest extends Model
         'status',
         'payload',
         'identity_document',
+        'identity_document_disk',
         'admin_notes',
         'reviewed_by',
         'reviewed_at',

@@ -19,7 +19,9 @@ use App\Http\Controllers\StoreController;
 use App\Http\Controllers\StoreEngagementController;
 use App\Http\Controllers\StoryController;
 use App\Http\Controllers\UserProfileController;
+use App\Models\RoleUpgradeRequest;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/search', [HomeController::class, 'search'])->name('search');
@@ -58,6 +60,15 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/admin/role-requests/{roleUpgradeRequest}/document', function (RoleUpgradeRequest $roleUpgradeRequest) {
+        abort_unless(auth()->user()->hasRole('admin'), 403);
+        $path = $roleUpgradeRequest->identity_document;
+        abort_unless($path, 404);
+        $disk = Storage::disk($roleUpgradeRequest->identity_document_disk ?: 'public');
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->download($path, null, ['Cache-Control' => 'private, no-store']);
+    })->name('admin.role-requests.document');
     Route::redirect('/email/verify', '/account')->name('verification.notice');
     Route::get('/email/verify/{id}/{hash}', [AccountAccessController::class, 'verify'])->middleware('signed')->name('verification.verify');
     Route::post('/email/verification-notification', [AccountAccessController::class, 'resend'])->middleware('throttle:3,1,verify')->name('verification.send');
