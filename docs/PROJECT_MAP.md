@@ -82,7 +82,7 @@ erDiagram
 ## 4. Key flows
 
 - Store hours and the optional Google Maps share link live on `VendorProfile`. Hours use `Asia/Gaza`, include opening and exclude closing, including overnight intervals. Empty hours allow orders all day. Both `CartService` and `CheckoutService` check availability.
-- `AccountAccessController` uses Laravel's password broker and signed verification links. Registration sends a verification email. Unverified users can resend it from their account.
+- `PasswordCodeController` and `PasswordResetCodes` handle email password recovery with a ten-minute, single-use code, attempt limits and resend cooldown. `AccountAccessController` retains legacy reset links and signed email verification links. Registration sends a verification email. Unverified users can resend it from their account.
 
 ### Checkout → payment → orders
 ```mermaid

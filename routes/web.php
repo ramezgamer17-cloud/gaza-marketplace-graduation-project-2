@@ -1,8 +1,9 @@
 <?php
 
-use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\AccountAccessController;
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordCodeController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\RoleUpgradeController;
 use App\Http\Controllers\StoreController;
+use App\Http\Controllers\StoreEngagementController;
 use App\Http\Controllers\StoryController;
 use App\Http\Controllers\UserProfileController;
 use Illuminate\Support\Facades\Route;
@@ -35,7 +37,10 @@ Route::redirect('/company/login', '/login');
 
 Route::middleware('guest')->group(function () {
     Route::view('/forgot-password', 'auth.recovery')->name('password.request');
-    Route::post('/forgot-password', [AccountAccessController::class, 'send'])->middleware('throttle:5,1,recovery')->name('password.email');
+    Route::post('/forgot-password', [PasswordCodeController::class, 'send'])->middleware('throttle:5,1,recovery')->name('password.email');
+    Route::get('/reset-password/code', [PasswordCodeController::class, 'form'])->name('password.code');
+    Route::post('/reset-password/code', [PasswordCodeController::class, 'reset'])->middleware('throttle:8,1,reset-code')->name('password.update-code');
+    Route::post('/reset-password/code/resend', [PasswordCodeController::class, 'resend'])->middleware('throttle:5,1,resend-code')->name('password.resend-code');
     Route::get('/reset-password/{token}', [AccountAccessController::class, 'form'])->name('password.reset');
     Route::post('/reset-password', [AccountAccessController::class, 'reset'])->middleware('throttle:8,1,reset')->name('password.update');
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -92,8 +97,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/favorites/{product}', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 
-    Route::post('/store/{vendorProfile}/favorite', [\App\Http\Controllers\StoreEngagementController::class, 'toggleFavorite'])->name('stores.favorite');
-    Route::post('/store/{vendorProfile}/rate', [\App\Http\Controllers\StoreEngagementController::class, 'rate'])->name('stores.rate');
+    Route::post('/store/{vendorProfile}/favorite', [StoreEngagementController::class, 'toggleFavorite'])->name('stores.favorite');
+    Route::post('/store/{vendorProfile}/rate', [StoreEngagementController::class, 'rate'])->name('stores.rate');
     Route::post('/api/media/presign', [StoryController::class, 'presign'])->name('media.presign');
 
     // مسارات قبول ورفض التوصيل التفاعلية (AJAX & Form)

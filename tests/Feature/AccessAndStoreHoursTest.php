@@ -7,12 +7,12 @@ use App\Models\DeliveryZone;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\VendorProfile;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class AccessAndStoreHoursTest extends TestCase
@@ -24,10 +24,9 @@ class AccessAndStoreHoursTest extends TestCase
         Notification::fake();
         $user = User::factory()->unverified()->create();
         $this->get('/forgot-password')->assertOk();
-        $this->post('/forgot-password', ['email' => $user->email])->assertSessionHas('status');
-        $reset = Notification::sent($user, ResetPassword::class)->sole();
-        $this->get($reset->toMail($user)->actionUrl)->assertOk();
-        $data = ['email' => $user->email, 'token' => $reset->token, 'password' => 'NewPassword123', 'password_confirmation' => 'NewPassword123'];
+        $token = Password::createToken($user);
+        $this->get(route('password.reset', ['token' => $token]))->assertOk();
+        $data = ['email' => $user->email, 'token' => $token, 'password' => 'NewPassword123', 'password_confirmation' => 'NewPassword123'];
         $this->post('/reset-password', $data)->assertRedirect('/login');
         $this->assertTrue(Hash::check($data['password'], $user->refresh()->password));
         $this->post('/reset-password', $data)->assertSessionHasErrors('email');
