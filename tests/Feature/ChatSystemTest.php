@@ -101,6 +101,7 @@ class ChatSystemTest extends TestCase
     public function test_user_can_send_lightweight_screenshot_to_support_and_reject_oversized_images(): void
     {
         Storage::fake('public');
+        Storage::fake('local');
 
         $admin = User::factory()->create(['name' => 'هبة أبو غالي']);
         $admin->assignRole('admin');
@@ -128,7 +129,8 @@ class ChatSystemTest extends TestCase
         $msg = $support->messages()->latest('id')->first();
         $this->assertNotNull($msg->attachment_path);
         $this->assertStringEndsWith('.webp', $msg->attachment_path);
-        Storage::disk('public')->assertExists($msg->attachment_path);
+        Storage::disk('local')->assertExists($msg->attachment_path);
+        Storage::disk('public')->assertMissing($msg->attachment_path);
     }
 
     public function test_direct_conversations_never_duplicate_across_user_roles(): void

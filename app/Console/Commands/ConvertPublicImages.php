@@ -25,8 +25,6 @@ class ConvertPublicImages extends Command
         'delivery_companies' => ['logo'],
         'site_settings' => ['hero_image'],
         'stories' => ['media_path', 'image', 'processed_path'],
-        'messages' => ['attachment_path'],
-        'role_upgrade_requests' => ['identity_document'],
         'vendor_purchases' => ['invoice_attachment'],
     ];
 

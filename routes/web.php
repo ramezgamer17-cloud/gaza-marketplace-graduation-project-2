@@ -20,6 +20,8 @@ use App\Http\Controllers\StoreEngagementController;
 use App\Http\Controllers\StoryController;
 use App\Http\Controllers\UserProfileController;
 use App\Models\RoleUpgradeRequest;
+use App\Models\Message;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
@@ -60,6 +62,19 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/messages/{message}/attachment', function (Message $message) {
+        Gate::authorize('view', $message->conversation);
+        abort_unless($message->attachment_path, 404);
+        $diskName = $message->attachment_disk ?: 'public';
+        abort_unless(in_array($diskName, ['local', 'public'], true), 404);
+        $disk = Storage::disk($diskName);
+        abort_unless($disk->exists($message->attachment_path), 404);
+
+        return $disk->response($message->attachment_path, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
+    })->name('messages.attachment');
     Route::get('/admin/role-requests/{roleUpgradeRequest}/document', function (RoleUpgradeRequest $roleUpgradeRequest) {
         abort_unless(auth()->user()->hasRole('admin'), 403);
         $path = $roleUpgradeRequest->identity_document;

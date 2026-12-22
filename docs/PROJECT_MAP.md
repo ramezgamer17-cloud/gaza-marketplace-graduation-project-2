@@ -50,6 +50,7 @@ Customer ──► Storefront (Blade + AJAX)
 | **Design system** | `resources/css/marketplace.css` | Figma-derived tokens, responsive rules, motion layer |
 | **Media** | `app/Filament/Forms/MediaUpload.php`, `app/Services/MediaOptimizationService.php` | WebP uploads, legacy migration via `media:convert-images`, video stories via `ProcessStoryVideoJob` |
 | **Private documents** | `app/Console/Commands/SecureIdentityDocuments.php`, `RoleUpgradeController` | Private identity uploads, admin-only downloads and migration of legacy public copies |
+| **Private chat attachments** | `app/Console/Commands/SecureChatAttachments.php`, `ConversationPolicy` | Participant-authorized image delivery and migration of legacy public attachments |
 | **Routes** | `routes/web.php` | Storefront + AJAX endpoints + panels auto-registered by Filament |
 
 ---
