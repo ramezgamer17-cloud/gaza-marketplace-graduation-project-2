@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Auth;
 use App\Models\DeliveryProfile;
 use App\Models\User;
 use App\Models\VendorProfile;
+use App\Services\MediaOptimizationService;
 use App\Support\RoleHome;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,7 +19,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Spatie\Permission\Models\Role;
 use Throwable;
 
-class GoogleAuthController extends \Illuminate\Routing\Controller
+class GoogleAuthController extends Controller
 {
     public function redirect(Request $request): RedirectResponse
     {
@@ -68,12 +70,14 @@ class GoogleAuthController extends \Illuminate\Routing\Controller
                 'provider' => 'google',
                 'provider_id' => $googleUser->getId(),
                 'avatar' => $this->storeAvatar($googleUser->getAvatar()),
-                'email_verified_at' => now(),
                 'is_active' => true,
             ]);
 
             Role::firstOrCreate(['name' => $type, 'guard_name' => 'web']);
             $user->assignRole($type);
+            if (filter_var($googleUser->user['email_verified'] ?? $googleUser->user['verified_email'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $user->markEmailAsVerified();
+            }
 
             if ($type === 'vendor') {
                 VendorProfile::create([
@@ -143,8 +147,8 @@ class GoogleAuthController extends \Illuminate\Routing\Controller
                 return null;
             }
 
-            return app(\App\Services\MediaOptimizationService::class)
-                ->storeOptimizedBytes($response->body(), 'avatars', 'jpg', 'public');
+            return app(MediaOptimizationService::class)
+                ->storeOptimizedBytes($response->body(), 'avatars', 'avatar', 'public');
         } catch (Throwable) {
             return null;
         }

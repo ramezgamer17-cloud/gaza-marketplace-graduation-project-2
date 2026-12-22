@@ -69,6 +69,71 @@ class ProfileTest extends TestCase
         Storage::disk('public')->assertExists($user->avatar);
     }
 
+    public function test_avatar_changes_on_first_save_after_cover_and_again_with_same_filename(): void
+    {
+        $disk = Storage::fake('public');
+        $user = User::factory()->create(['avatar' => 'avatars/old.jpg']);
+        $disk->put($user->avatar, 'old');
+        $this->actingAs($user)->from('/account')->post('/account', [
+            'name' => $user->name,
+            'cover' => UploadedFile::fake()->image('cover.jpg'),
+        ])->assertSessionHasNoErrors();
+        $cover = $user->refresh()->cover;
+
+        foreach ([3072, 512] as $size) {
+            $previous = $user->avatar;
+            $this->post('/account', [
+                'name' => $user->name,
+                'avatar' => UploadedFile::fake()->image('me.jpg', 800, 800)->size($size),
+            ])->assertRedirect('/account')->assertSessionHasNoErrors()->assertSessionHas('status');
+
+            $this->assertNotSame($previous, $user->refresh()->avatar);
+            $this->assertSame($cover, $user->cover);
+            $disk->assertExists([$cover, $user->avatar]);
+            $disk->assertMissing($previous);
+            $url = $disk->url($user->avatar);
+            $page = $this->get('/account')->assertOk()->assertDontSee($previous, false);
+            $this->assertGreaterThanOrEqual(3, substr_count($page->getContent(), 'src="'.$url.'"'));
+        }
+    }
+
+    public function test_oversized_avatar_shows_a_reason_and_keeps_the_previous_photo(): void
+    {
+        $disk = Storage::fake('public');
+        $user = User::factory()->create(['avatar' => 'avatars/current.jpg']);
+        $disk->put($user->avatar, 'current');
+
+        $this->actingAs($user)->from('/account')->post('/account', [
+            'name' => $user->name,
+            'avatar' => UploadedFile::fake()->image('big.jpg')->size(8193),
+        ])->assertSessionHasErrors('avatar')->assertSessionMissing('status');
+
+        $this->get('/account')->assertOk()->assertSee('حجم الصورة الشخصية يجب ألا يتجاوز 8 ميغابايت');
+        $this->assertSame('avatars/current.jpg', $user->refresh()->avatar);
+        $disk->assertExists($user->avatar);
+    }
+
+    public function test_failed_cover_write_does_not_remove_previous_images_or_save_partial_changes(): void
+    {
+        $disk = Storage::fake('public');
+        $user = User::factory()->create(['avatar' => 'avatars/current.jpg', 'cover' => 'covers/current.jpg']);
+        $disk->put($user->avatar, 'current');
+        $disk->put($user->cover, 'current');
+        $disk->put('avatars/new.webp', 'new');
+        $this->mock(\App\Services\MediaOptimizationService::class)
+            ->shouldReceive('storeOptimizedImage')->twice()->andReturn('avatars/new.webp', 'covers/missing.webp');
+
+        $this->actingAs($user)->from('/account')->post('/account', [
+            'name' => 'اسم آخر',
+            'avatar' => UploadedFile::fake()->image('me.jpg'),
+            'cover' => UploadedFile::fake()->image('cover.jpg'),
+        ])->assertSessionHasErrors('cover')->assertSessionMissing('status');
+
+        $this->assertDatabaseHas('users', $user->only(['id', 'name', 'avatar', 'cover']));
+        $disk->assertExists([$user->avatar, $user->cover]);
+        $disk->assertMissing('avatars/new.webp');
+    }
+
     public function test_customer_can_upgrade_to_vendor_from_account(): void
     {
         $zone = \App\Models\DeliveryZone::create(['name' => 'الشمال', 'slug' => 'n1']);

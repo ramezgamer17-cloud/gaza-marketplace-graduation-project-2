@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessStoryVideoJob;
 use App\Models\DeliveryZone;
 use App\Models\StoreFavorite;
 use App\Models\StoreRating;
@@ -14,11 +15,79 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class StoriesAndMediaTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_video_story_keeps_an_audio_track_after_processing(): void
+    {
+        $finder = new ExecutableFinder;
+        $ffmpeg = $finder->find('ffmpeg');
+        $probe = $finder->find('ffprobe');
+        if (! $ffmpeg || ! $probe) {
+            $this->markTestSkipped('Requires FFmpeg and FFprobe.');
+        }
+        config(['media.video.ffmpeg_bin' => $ffmpeg]);
+        $disk = Storage::fake('public');
+        $raw = 'stories/videos/raw/demo.mp4';
+        $disk->makeDirectory('stories/videos/raw');
+        (new Process([
+            $ffmpeg, '-y', '-f', 'lavfi', '-i', 'color=color=green:size=480x320:duration=1',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:v', 'libx264', '-c:a', 'aac', $disk->path($raw),
+        ]))->mustRun();
+        $story = Story::create([
+            'vendor_id' => User::factory()->create()->id, 'media_type' => Story::TYPE_VIDEO,
+            'storage_disk' => 'public', 'media_path' => $raw, 'processing_status' => Story::STATUS_PROCESSING,
+        ]);
+        (new ProcessStoryVideoJob($story))->handle();
+        $this->assertSame(Story::STATUS_READY, $story->refresh()->processing_status);
+        $disk->assertMissing($raw);
+        $streams = (new Process([
+            $probe, '-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', $disk->path($story->media_path),
+        ]))->mustRun()->getOutput();
+        $this->assertStringContainsString('h264', $streams);
+        $this->assertStringContainsString('aac', $streams);
+    }
+
+    public function test_legacy_conversion_updates_gallery_and_shared_references_and_keeps_backup(): void
+    {
+        $disk = Storage::fake('public');
+        $backup = Storage::fake('local');
+        $png = UploadedFile::fake()->image('old.png')->get();
+        $disk->put('products/old.png', $png);
+        $disk->put('products/old.webp', 'unrelated');
+        $product = \App\Models\Product::createQuietly([
+            'user_id' => User::factory()->create()->id, 'name' => 'مثال', 'slug' => 'demo',
+            'price' => 4, 'stock' => 3, 'thumbnail' => 'products/old.png', 'images' => ['products/old.png'],
+        ]);
+
+        $this->artisan('media:convert-images')->assertSuccessful();
+        $disk->assertExists('products/old.png');
+        $this->artisan('media:convert-images --apply')->assertSuccessful();
+        $product->refresh();
+        $this->assertSame('image/webp', $disk->mimeType($product->thumbnail));
+        $this->assertSame([$product->thumbnail], $product->images);
+        $this->assertSame('unrelated', $disk->get('products/old.webp'));
+        $disk->assertMissing('products/old.png');
+        $original = collect($backup->allFiles())->first(fn ($file) => str_ends_with($file, '.original'));
+        $this->assertSame($png, $backup->get($original));
+        $this->artisan('media:convert-images --apply')->expectsOutput('0 legacy images found.')->assertSuccessful();
+    }
+
+    public function test_invalid_bytes_never_fall_back_to_the_original_format(): void
+    {
+        $disk = Storage::fake('public');
+        try {
+            app(MediaOptimizationService::class)->storeOptimizedBytes('not an image', 'products');
+            $this->fail('Invalid media should not be stored.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertEmpty($disk->allFiles());
+        }
+    }
 
     public function test_story_feed_prioritizes_favorites_then_highest_rated_and_tracks_views(): void
     {
@@ -79,7 +148,7 @@ class StoriesAndMediaTest extends TestCase
         Storage::fake('public');
 
         $file = UploadedFile::fake()->image('sample.png', 300, 300);
-        $path = app(MediaOptimizationService::class)->storeOptimizedImage($file, 'products', 'public');
+        $path = app(MediaOptimizationService::class)->storeOptimizedImage($file, 'products', 'product', 'public');
 
         $this->assertStringEndsWith('.webp', $path);
         Storage::disk('public')->assertExists($path);

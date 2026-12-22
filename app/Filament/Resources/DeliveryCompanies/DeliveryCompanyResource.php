@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\DeliveryCompanies;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Resources\DeliveryCompanies\Pages\CreateDeliveryCompany;
 use App\Filament\Resources\DeliveryCompanies\Pages\EditDeliveryCompany;
 use App\Filament\Resources\DeliveryCompanies\Pages\ListDeliveryCompanies;
@@ -13,7 +14,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -84,7 +84,7 @@ class DeliveryCompanyResource extends Resource
                     ->maxLength(255)
                     ->columnSpanFull(),
 
-                FileUpload::make('logo')
+                MediaUpload::make('logo')
                     ->label('الشعار')
                     ->image()
                     ->disk('public')

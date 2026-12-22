@@ -7,6 +7,7 @@ use App\Filament\Vendor\Resources\Orders\Pages\ListOrders;
 use App\Filament\Vendor\Resources\Orders\RelationManagers\ItemsRelationManager;
 use App\Models\Order;
 use App\Services\OrderStateMachine;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -113,7 +114,7 @@ class OrderResource extends Resource
 
                 TextColumn::make('total')
                     ->label('الإجمالي')
-                    ->formatStateUsing(fn ($state) => \App\Support\Money::format($state))
+                    ->formatStateUsing(fn ($state) => Money::format($state))
                     ->sortable(),
 
                 TextColumn::make('status')
@@ -188,7 +189,7 @@ class OrderResource extends Resource
 
                         Notification::make()
                             ->title('تم تجهيز الطلب')
-                            ->body('تم بث الإشعار للمناديب المتاحين في نطاق التوصيل.')
+                            ->body('بانتظار مندوب متفرّغ. سيُسنَد الطلب تلقائيًا عند توفّر مندوب مناسب.')
                             ->warning()
                             ->send();
                     }),

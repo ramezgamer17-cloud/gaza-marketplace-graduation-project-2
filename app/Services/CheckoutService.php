@@ -6,8 +6,11 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\User;
+use App\Notifications\NewOrderNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use RuntimeException;
 
 class CheckoutService
@@ -42,6 +45,7 @@ class CheckoutService
 
             foreach ($groups as $group) {
                 $vendorProfile = $group->vendor->vendorProfile;
+                $vendorProfile?->assertOpen();
 
                 if ($vendorProfile && ! ($vendorProfile->is_delivery_enabled ?? true)) {
                     throw new RuntimeException("متجر «{$vendorProfile->store_name}» يعمل بوضع الكتالوج والعرض فقط حاليًا.");
@@ -85,7 +89,7 @@ class CheckoutService
 
                     Product::whereKey($item->product_id)->decrement('stock', $item->quantity);
 
-                    app(\App\Services\ProcurementService::class)->recordSaleMovement($order, $orderItem);
+                    app(ProcurementService::class)->recordSaleMovement($order, $orderItem);
                 }
 
                 $orders->push($order);
@@ -109,7 +113,7 @@ class CheckoutService
      */
     protected function assignDeliveryCompanies($orders): void
     {
-        $assignment = app(\App\Services\DeliveryAssignment::class);
+        $assignment = app(DeliveryAssignment::class);
 
         foreach ($orders as $order) {
             $assignment->dispatch($order);
@@ -123,18 +127,18 @@ class CheckoutService
      */
     protected function notifyAboutOrders(Collection $orders): void
     {
-        $admins = \App\Models\User::query()
+        $admins = User::query()
             ->whereHas('roles', fn ($query) => $query->where('name', 'admin'))
             ->get();
 
         foreach ($orders as $order) {
-            \Illuminate\Support\Facades\Notification::send(
-                $admins,
-                new \App\Notifications\NewOrderNotification($order)
+            Notification::send(
+                $admins->except($order->vendor_id),
+                new NewOrderNotification($order)
             );
 
             if ($order->vendor) {
-                $order->vendor->notify(new \App\Notifications\NewOrderNotification($order));
+                $order->vendor->notify(new NewOrderNotification($order));
             }
         }
     }

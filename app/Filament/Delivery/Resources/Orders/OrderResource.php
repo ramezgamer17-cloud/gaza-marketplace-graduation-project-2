@@ -8,6 +8,7 @@ use App\Filament\Delivery\Resources\Orders\RelationManagers\ItemsRelationManager
 use App\Models\Order;
 use App\Services\DeliveryAssignment;
 use App\Services\OrderStateMachine;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -85,7 +86,11 @@ class OrderResource extends Resource
                         Order::STATUS_OUT_FOR_DELIVERY,
                         Order::STATUS_DELIVERY_FAILED,
                     ], true))
-                    ->helperText('يتحكم المندوب فقط في حالة الخروج للتوصيل، التسليم، أو تعذر التوصيل.')
+                    ->helperText(fn (?Order $record) => match ($record?->status) {
+                        Order::STATUS_PENDING, Order::STATUS_CONFIRMED, Order::STATUS_PREPARING => 'انتظر تجهيز المتجر للطلب. سيصلك إشعار عند الجاهزية.',
+                        Order::STATUS_READY, Order::STATUS_ASSIGNED => 'الطلب جاهز. توجّه إلى المتجر وابدأ التوصيل بعد الاستلام.',
+                        default => 'حدّث حالة التوصيل حسب تقدّم المهمة.',
+                    })
                     ->required(fn (?Order $record) => $record !== null && in_array($record->status, [
                         Order::STATUS_READY_FOR_PICKUP,
                         Order::STATUS_ASSIGNED,
@@ -125,7 +130,7 @@ class OrderResource extends Resource
 
                 TextColumn::make('total')
                     ->label('الإجمالي')
-                    ->formatStateUsing(fn ($state) => \App\Support\Money::format($state))
+                    ->formatStateUsing(fn ($state) => Money::format($state))
                     ->sortable(),
 
                 TextColumn::make('status')
@@ -171,13 +176,13 @@ class OrderResource extends Resource
                     ->color('danger')
                     ->requiresConfirmation()
                     ->modalHeading('الاعتذار عن المهمة')
-                    ->modalDescription('سيتم تحويل هذا الطلب فورًا إلى مندوب آخر متفرغ.')
+                    ->modalDescription('سنبحث عن مندوب آخر متفرّغ لهذا الطلب.')
                     ->visible(fn (Order $record) => $record->delivery_accepted_at === null && ! $record->isTerminal())
                     ->action(function (Order $record) {
                         app(DeliveryAssignment::class)->rejectByDriver($record, auth()->user(), 'اعتذار المندوب');
                         Notification::make()
                             ->title('تم الاعتذار عن الطلب')
-                            ->body('تم تحويل الطلب لمندوب آخر تلقائيًا.')
+                            ->body($record->fresh()->delivery_user_id ? 'تم تحويل الطلب لمندوب آخر.' : 'بانتظار مندوب متفرّغ.')
                             ->warning()
                             ->send();
                     }),

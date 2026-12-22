@@ -42,10 +42,13 @@ Customer ──► Storefront (Blade + AJAX)
 | **Vendor panel** | `app/Filament/Vendor` | Store orders + “تم تجهيز الطلب” action |
 | **Delivery panel** | `app/Filament/Delivery` | Assigned orders, start/deliver |
 | **Company panel** | `app/Filament/Company` | Company orders, assign driver |
-| **Notifications** | `app/Notifications` | `NewOrderNotification`, `OrderAssignedToCompany`, `OrderAssignedToDriver`, `OrderStatusChanged` |
+| **Notifications** | `app/Notifications` | `NewOrderNotification`, `OrderAssignedToCompany`, `OrderAssignedToDriver`, `OrderReadyForPickupNotification`, `OrderStatusChanged` |
+| **Order toasts** | `app/Livewire/OrderAlerts.php` | Recent role-specific alerts on the storefront and Filament panels |
+| **Web Push** | `app/Listeners/QueueOrderPush.php`, `app/Jobs/SendWebPush.php`, `app/Services/WebPushSender.php` | Per-device encrypted notifications after commit, delivered via `public/order-push-sw.js` |
 | **Support** | `app/Support` | `Money`, `RoleHome`, `Slug`, `DeliveryProfileSync` |
 | **Views** | `resources/views` | `layouts/app`, `home`, `cart`, `checkout`, `orders/{index,invoice,tracking}`, `stores`, `favorites`, `profile`, `payment`, `partials/product-card` |
 | **Design system** | `resources/css/marketplace.css` | Figma-derived tokens, responsive rules, motion layer |
+| **Media** | `app/Filament/Forms/MediaUpload.php`, `app/Services/MediaOptimizationService.php` | WebP uploads, legacy migration via `media:convert-images`, video stories via `ProcessStoryVideoJob` |
 | **Routes** | `routes/web.php` | Storefront + AJAX endpoints + panels auto-registered by Filament |
 
 ---
@@ -57,6 +60,7 @@ erDiagram
     USER ||--o| VENDOR_PROFILE : owns
     USER ||--o| DELIVERY_PROFILE : "driver/manager"
     USER ||--o{ ORDER : places
+    USER ||--o{ PUSH_SUBSCRIPTION : enables
     VENDOR_PROFILE ||--o{ PRODUCT : sells
     CART ||--o{ CART_ITEM : contains
     USER ||--|| CART : has
@@ -77,6 +81,9 @@ erDiagram
 
 ## 4. Key flows
 
+- Store hours and the optional Google Maps share link live on `VendorProfile`. Hours use `Asia/Gaza`, include opening and exclude closing, including overnight intervals. Empty hours allow orders all day. Both `CartService` and `CheckoutService` check availability.
+- `AccountAccessController` uses Laravel's password broker and signed verification links. Registration sends a verification email. Unverified users can resend it from their account.
+
 ### Checkout → payment → orders
 ```mermaid
 sequenceDiagram
@@ -88,7 +95,8 @@ sequenceDiagram
     C->>CC: POST /checkout (zone, address, phone)
     CC->>CS: checkout(cart, data)
     CS->>CS: split per vendor + fee matrix
-    CS->>DA: assignCompany(order) + notify manager
+    CS->>CS: notify each vendor about their order
+    CS->>DA: dispatch(order) to company and available driver
     CS-->>CC: orders[]
     CC-->>C: redirect /orders/{id}/pay
     C->>P: wallet → OTP (fixed per order)
@@ -98,20 +106,23 @@ sequenceDiagram
 ### Order lifecycle
 ```mermaid
 stateDiagram-v2
-    [*] --> pending
-    pending --> confirmed
+    [*] --> pending_confirmation
+    pending_confirmation --> confirmed
     confirmed --> preparing
-    preparing --> ready : vendor marks prepared
-    ready --> shipped : driver starts
-    shipped --> delivered
-    ready --> ready : auto-assign driver by zone (free company → free independent)
+    preparing --> ready_for_pickup : vendor marks prepared
+    ready_for_pickup --> assigned : driver accepts
+    ready_for_pickup --> out_for_delivery : driver starts
+    assigned --> out_for_delivery
+    out_for_delivery --> delivered
 ```
 
 ### Delivery assignment rules
-1. Order inherits **delivery company** matching the delivery zone (least busy active company).
-2. At `ready`, pick a **free driver in the same zone**: company drivers first → independent drivers.
-3. If none free → order stays `ready`, manager assigns manually; customer sees a clear message.
-4. Assignments notify: manager (company), driver, and the customer (status changes).
+1. At checkout, notify the vendor and select the least busy active company in the delivery zone, with fallback to nearby zones.
+2. Reserve one active driver per order, preferring company drivers over independents. A driver with a pending, confirmed, preparing, ready, assigned or en-route order is busy. Notify the manager and tell the reserved driver to wait for the store.
+3. On a change to `ready_for_pickup`, `Order` dispatches `OrderReadyForPickupEvent`. The discovered listener notifies the reserved driver or retries assignment. Only the selected driver gets pickup instructions. The manager receives a readiness update.
+4. When a driver finishes or releases a task, `DeliveryAssignment::offerNextOrder` retries eligible unassigned orders after commit. Ready orders take priority over preparation and pending orders. Skip previous rejections.
+5. `OrderAlerts` polls every five seconds for unread order notifications from the last two minutes while the page is active. It checks current ownership and status and deduplicates toasts across tabs. Filament keeps the notifications in the bell. Customers continue to receive status updates.
+6. `NotificationSent` queues one push per subscribed device for vendor, manager and driver alerts. `OrderAlert::isCurrent` guards both toasts and push against stale assignments. Push jobs expire after five minutes. HTTP 404 and 410 responses, logout and account changes remove the affected subscription.
 
 ---
 
@@ -140,6 +151,8 @@ stateDiagram-v2
 | `/store/{store}/rate` | POST (JSON) | 1–5 stars |
 | `/checkout/fees?zone_id=` | GET (JSON) | live delivery fee |
 | `/orders/{order}/status` | GET (JSON) | live tracking poll (8 s) |
+| `/account/push` | POST, DELETE | register or disconnect this browser |
+| `/account/push/test` | POST | queue a test notification for this device |
 
 ---
 

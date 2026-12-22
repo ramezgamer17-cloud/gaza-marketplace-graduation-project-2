@@ -35,6 +35,7 @@
         <div class="grid gap-4 lg:grid-cols-3 reveal">
             {{-- المتاجر --}}
             <div class="space-y-4 lg:col-span-2">
+                <p class="text-xs text-gray-600">نضرب سعر الوحدة الأصلي بالكمية، ثم نقرّب مجموع كل منتج لأقرب نصف شيكل.</p>
                 @foreach ($groups as $group)
                     <section class="panel overflow-hidden" data-store="{{ $group->vendor->id }}">
                         <header class="cart-store-head" style="border-bottom:1px solid #eef3f0">
@@ -74,7 +75,7 @@
 
                                     <div class="cart-info">
                                         <p class="cart-name">{{ $item->product->name }}</p>
-                                        <p class="cart-unit">{{ number_format((float) $item->product->price, 2) }} شيكل للوحدة</p>
+                                        <p class="cart-unit">{{ \App\Support\Money::format($item->product->price) }} للوحدة</p>
                                         <button type="button" class="cart-remove" data-cart-remove>إزالة</button>
                                     </div>
 
@@ -140,16 +141,6 @@
                 window.dispatchEvent(new CustomEvent('cart-toast', { detail: { message, error: isError } }));
             }
 
-            function setBadge(count) {
-                const cartLink = document.querySelector('.cart-action');
-                if (!cartLink) return;
-                let b = cartLink.querySelector('b');
-                if (count > 0) {
-                    if (!b) { b = document.createElement('b'); cartLink.appendChild(b); }
-                    b.textContent = count;
-                } else if (b) { b.remove(); }
-            }
-
             function flash(el) {
                 if (!el) return;
                 el.classList.remove('flash-update');
@@ -176,7 +167,7 @@
                     el.textContent = money(data.total);
                 });
                 flash(document.querySelector('[data-cart-total]'));
-                setBadge(data.count);
+                window.updateCartBadge(data.count);
             }
 
             function collapse(row) {
@@ -227,7 +218,7 @@
                 document.querySelectorAll('[data-cart-total], [data-cart-subtotal]').forEach((el) => {
                     el.textContent = money(data.total);
                 });
-                setBadge(data.count);
+                window.updateCartBadge(data.count);
                 collapse(row);
                 toastMessage('تم حذف المنتج من السلة');
             }

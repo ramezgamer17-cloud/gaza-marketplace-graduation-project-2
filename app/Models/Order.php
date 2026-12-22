@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Events\OrderReadyForPickupEvent;
+use App\Notifications\OrderAssignedToDriver;
+use App\Notifications\OrderStatusChanged;
+use App\Services\DeliveryAssignment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Order extends Model
@@ -39,6 +44,11 @@ class Order extends Model
     public const STATUS_READY = self::STATUS_READY_FOR_PICKUP;
 
     public const STATUS_SHIPPED = self::STATUS_OUT_FOR_DELIVERY;
+
+    public const DRIVER_BUSY_STATUSES = [
+        self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_PREPARING,
+        self::STATUS_READY, self::STATUS_ASSIGNED, self::STATUS_OUT_FOR_DELIVERY,
+    ];
 
     protected $fillable = [
         'order_number',
@@ -94,23 +104,18 @@ class Order extends Model
 
         static::updated(function (Order $order) {
             if ($order->wasChanged('status') && $order->customer) {
-                $order->customer->notify(new \App\Notifications\OrderStatusChanged($order));
+                $order->customer->notify(new OrderStatusChanged($order));
             }
 
-            if ($order->wasChanged('delivery_user_id') && $order->delivery_user_id) {
-                $driver = $order->deliveryUser;
-
-                if ($driver) {
-                    $driver->notify(new \App\Notifications\OrderAssignedToDriver($order));
-                }
+            if ($order->wasChanged('status') && $order->status === self::STATUS_READY) {
+                OrderReadyForPickupEvent::dispatch($order);
+            } elseif ($order->wasChanged('delivery_user_id') && $order->delivery_user_id && ! $order->isTerminal()) {
+                $order->deliveryUser()->first()?->notify(new OrderAssignedToDriver($order));
             }
 
             // أرشفة محادثة التوصيل تلقائيًا بمجرد انتهاء التوصيل أو إلغاء الطلب
-            if ($order->wasChanged('status') && in_array($order->status, [
-                self::STATUS_DELIVERED,
-                self::STATUS_DELIVERY_FAILED,
-                self::STATUS_CANCELLED,
-            ], true)) {
+            $finished = $order->wasChanged('status') && $order->isTerminal();
+            if ($finished) {
                 Conversation::query()
                     ->where('order_id', $order->id)
                     ->where('channel_type', Conversation::CHANNEL_USER_COURIER)
@@ -119,6 +124,11 @@ class Order extends Model
                         'is_archived' => true,
                         'archived_at' => now(),
                     ]);
+            }
+
+            $previousDriver = $order->getOriginal('delivery_user_id');
+            if ($previousDriver && ($finished || $order->wasChanged('delivery_user_id'))) {
+                DB::afterCommit(fn () => app(DeliveryAssignment::class)->offerNextOrder($previousDriver, $order->id));
             }
         });
 

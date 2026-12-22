@@ -74,7 +74,7 @@
                         <tr class="text-[11px] text-gray-400">
                             <th class="pb-2 text-start font-semibold">المنتج</th>
                             <th class="pb-2 text-center font-semibold">الكمية</th>
-                            <th class="pb-2 text-end font-semibold">السعر</th>
+                            <th class="pb-2 text-end font-semibold">سعر الوحدة</th>
                             <th class="pb-2 text-end font-semibold">المجموع</th>
                         </tr>
                     </thead>
@@ -89,6 +89,9 @@
                         @endforeach
                     </tbody>
                 </table>
+                @if ($order->items->contains(fn ($item) => round($item->unit_price * $item->quantity, 2) != $item->total))
+                    <p class="mt-2 text-xs text-gray-600">قُرّب مجموع كل منتج لأقرب نصف شيكل بعد ضرب سعر الوحدة بالكمية.</p>
+                @endif
             </div>
 
             {{-- الإجماليات --}}

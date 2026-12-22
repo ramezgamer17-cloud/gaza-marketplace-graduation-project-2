@@ -11,9 +11,7 @@ class OrderReadyForPickupNotification extends Notification
 {
     use Queueable;
 
-    public function __construct(public Order $order)
-    {
-    }
+    public function __construct(public Order $order) {}
 
     public function via(object $notifiable): array
     {
@@ -25,15 +23,18 @@ class OrderReadyForPickupNotification extends Notification
         $storeName = $this->order->vendor?->vendorProfile?->store_name ?? 'المتجر';
 
         return [
+            'format' => 'filament',
+            'order_id' => $this->order->id,
+            'panel' => 'delivery',
+            'stage' => 'ready',
             'title' => 'طلب جاهز للاستلام: '.$this->order->order_number,
-            'body' => "من {$storeName} إلى {$this->order->shipping_address} — ".Money::format((float) $this->order->total),
+            'body' => "توجّه إلى {$storeName} لاستلام الطلب وابدأ التوصيل بعد الاستلام. المبلغ ".Money::format((float) $this->order->total),
             'icon' => 'heroicon-o-cube',
             'color' => 'success',
-            'order_id' => $this->order->id,
             'actions' => [
                 [
                     'name' => 'view',
-                    'label' => 'استلام وتوصيل الطلب',
+                    'label' => 'عرض الطلب',
                     'url' => '/delivery/orders/'.$this->order->id.'/edit',
                     'color' => 'primary',
                 ],

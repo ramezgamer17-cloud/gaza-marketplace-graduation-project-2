@@ -5,8 +5,10 @@ namespace App\Filament\Resources\Orders;
 use App\Filament\Resources\Orders\Pages\CreateOrder;
 use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ListOrders;
+use App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager;
+use App\Models\DeliveryProfile;
 use App\Models\Order;
-use App\Models\User;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -78,13 +80,7 @@ class OrderResource extends Resource
 
                 Select::make('delivery_user_id')
                     ->label('موظف التوصيل')
-                    ->options(fn (Get $get) => User::query()
-                        ->whereHas('deliveryProfile', function ($query) use ($get) {
-                            $query->where('type', 'driver')
-                                ->when($get('delivery_company_id'), fn ($q, $companyId) => $q->where('company_id', $companyId));
-                        })
-                        ->orderBy('name')
-                        ->pluck('name', 'id'))
+                    ->options(fn (Get $get, ?Order $record) => DeliveryProfile::availableDriverOptions($get('delivery_company_id'), $record))
                     ->searchable()
                     ->placeholder('لم يُسند بعد'),
 
@@ -138,7 +134,7 @@ class OrderResource extends Resource
 
                 TextColumn::make('total')
                     ->label('الإجمالي')
-                    ->formatStateUsing(fn ($state) => \App\Support\Money::format($state))
+                    ->formatStateUsing(fn ($state) => Money::format($state))
                     ->sortable(),
 
                 TextColumn::make('status')
@@ -213,7 +209,7 @@ class OrderResource extends Resource
     public static function getRelations(): array
     {
         return [
-            \App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager::class,
+            ItemsRelationManager::class,
         ];
     }
 

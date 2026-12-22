@@ -14,3 +14,4 @@ document.addEventListener('DOMContentLoaded', () => {
     initSoundToggle();
     initSearchAutocomplete();
 });
+import './market-theme';

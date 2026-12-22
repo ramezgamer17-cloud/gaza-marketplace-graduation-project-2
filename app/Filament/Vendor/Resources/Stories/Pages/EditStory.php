@@ -3,7 +3,7 @@
 namespace App\Filament\Vendor\Resources\Stories\Pages;
 
 use App\Filament\Vendor\Resources\Stories\StoryResource;
-use App\Services\MediaOptimizationService;
+use App\Jobs\ProcessStoryVideoJob;
 use App\Models\Story;
 use Filament\Resources\Pages\EditRecord;
 
@@ -11,22 +11,25 @@ class EditStory extends EditRecord
 {
     protected static string $resource = StoryResource::class;
 
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (($data['media_path'] ?? null) === $this->record->media_path) {
+            return $data;
+        }
+
+        $video = $data['media_type'] === Story::TYPE_VIDEO;
+        $data['image'] = $video ? null : $data['media_path'];
+        $data['processed_path'] = null;
+        $data['storage_disk'] = config('media.disk', 'public');
+        $data['processing_status'] = $video ? Story::STATUS_PROCESSING : Story::STATUS_READY;
+
+        return $data;
+    }
+
     protected function afterSave(): void
     {
-        $story = $this->record;
-
-        if ($story->media_type === Story::TYPE_IMAGE && $story->media_path) {
-            $webpPath = app(MediaOptimizationService::class)->convertStoredImageToWebp(
-                $story->media_path,
-                $story->storage_disk ?: 'public'
-            );
-
-            if ($webpPath !== $story->media_path) {
-                $story->update([
-                    'media_path' => $webpPath,
-                    'image' => $webpPath,
-                ]);
-            }
+        if ($this->record->isVideo() && $this->record->wasChanged('media_path')) {
+            ProcessStoryVideoJob::dispatch($this->record)->afterCommit();
         }
     }
 }

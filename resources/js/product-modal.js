@@ -19,6 +19,8 @@ export function initProductModal() {
     const closeBtn = dialog.querySelector('[data-modal-close]');
 
     const open = (data) => {
+        dialog.querySelector('[data-modal-error]').classList.add('hidden');
+        img.alt = data.name || '';
         if (data.image) {
             img.src = data.image;
             img.classList.remove('hidden');
@@ -46,7 +48,7 @@ export function initProductModal() {
         if (data.compare && data.compare !== data.price) {
             compare.textContent = `${data.compare} شيكل`;
             compare.classList.remove('hidden');
-            const pct = Math.round(((parseFloat(data.compare) - parseFloat(data.price)) / parseFloat(data.compare)) * 100);
+            const pct = data.discount;
             discount.textContent = `-${pct}%`;
             discount.classList.remove('hidden');
         } else {
@@ -67,10 +69,50 @@ export function initProductModal() {
         }
 
         dialog.showModal();
+        dialog.scrollTop = 0;
     };
 
     document.querySelectorAll('[data-product]').forEach((card) => {
+        const image = card.querySelector('img');
+        if (image) {
+            const wrapper = card.closest('.product-image-wrap');
+            const finish = () => {
+                wrapper.classList.remove('is-loading');
+                if (image.naturalWidth) return;
+                card.dataset.image = '';
+                const initial = document.createElement('span');
+                initial.className = 'product-image-placeholder';
+                initial.textContent = card.dataset.name.charAt(0);
+                image.replaceWith(initial);
+            };
+            if (image.complete) finish();
+            else {
+                wrapper.classList.add('is-loading');
+                image.addEventListener('load', finish, { once: true });
+                image.addEventListener('error', finish, { once: true });
+            }
+        }
         card.addEventListener('click', () => open(card.dataset));
+    });
+
+    const grip = dialog.querySelector('[data-sheet-grip]');
+    let startY = 0;
+    grip.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        startY = event.clientY;
+        grip.setPointerCapture(event.pointerId);
+        dialog.classList.add('dragging');
+    });
+    grip.addEventListener('pointermove', event => {
+        if (!grip.hasPointerCapture(event.pointerId)) return;
+        dialog.style.translate = '0 ' + Math.max(0, event.clientY - startY) + 'px';
+    });
+    grip.addEventListener('pointerup', event => {
+        if (grip.hasPointerCapture(event.pointerId) && event.clientY - startY > 80) dialog.close();
+    });
+    grip.addEventListener('lostpointercapture', () => {
+        dialog.classList.remove('dragging');
+        dialog.style.removeProperty('translate');
     });
 
     closeBtn?.addEventListener('click', () => dialog.close());

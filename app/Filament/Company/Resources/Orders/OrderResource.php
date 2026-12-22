@@ -6,12 +6,14 @@ use App\Filament\Company\Resources\Orders\Pages\EditOrder;
 use App\Filament\Company\Resources\Orders\Pages\ListOrders;
 use App\Models\DeliveryProfile;
 use App\Models\Order;
+use App\Services\DeliveryAssignment;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
-use Filament\Notifications\Notification;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -62,12 +64,8 @@ class OrderResource extends Resource
             ->components([
                 Select::make('delivery_user_id')
                     ->label('إسناد إلى مندوب')
-                    ->options(fn () => DeliveryProfile::query()
-                        ->where('company_id', static::companyId())
-                        ->where('type', DeliveryProfile::TYPE_DRIVER)
-                        ->with('user')
-                        ->get()
-                        ->pluck('user.name', 'user_id'))
+                    ->options(fn (?Order $record) => DeliveryProfile::availableDriverOptions(static::companyId(), $record))
+                    ->disabled(fn (?Order $record) => $record?->isTerminal() || $record?->status === Order::STATUS_SHIPPED)
                     ->searchable()
                     ->placeholder('لم يُسند بعد'),
 
@@ -113,7 +111,7 @@ class OrderResource extends Resource
 
                 TextColumn::make('total')
                     ->label('الإجمالي')
-                    ->formatStateUsing(fn ($state) => \App\Support\Money::format($state))
+                    ->formatStateUsing(fn ($state) => Money::format($state))
                     ->sortable(),
 
                 TextColumn::make('status')
@@ -158,7 +156,7 @@ class OrderResource extends Resource
                     ->action(function (Order $record) {
                         $company = auth()->user()->deliveryProfile?->company ?? auth()->user()->managedCompany;
                         if ($company) {
-                            app(\App\Services\DeliveryAssignment::class)->acceptByCompany($record, $company);
+                            app(DeliveryAssignment::class)->acceptByCompany($record, $company);
                             Notification::make()
                                 ->title('تم قبول الطلب')
                                 ->body('تم تأكيد استلام الطلب من شركة التوصيل.')
@@ -178,7 +176,7 @@ class OrderResource extends Resource
                     ->action(function (Order $record) {
                         $company = auth()->user()->deliveryProfile?->company ?? auth()->user()->managedCompany;
                         if ($company) {
-                            app(\App\Services\DeliveryAssignment::class)->rejectByCompany($record, $company, 'اعتذار الشركة');
+                            app(DeliveryAssignment::class)->rejectByCompany($record, $company, 'اعتذار الشركة');
                             Notification::make()
                                 ->title('تم رفض الطلب')
                                 ->body('تم إعادة توجيه الطلب وتعاقبه تلقائيًا.')

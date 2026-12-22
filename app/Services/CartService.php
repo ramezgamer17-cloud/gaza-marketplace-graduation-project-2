@@ -20,6 +20,7 @@ class CartService
     public function add(User $user, Product $product, int $quantity = 1): void
     {
         $vendorProfile = $product->vendor?->vendorProfile;
+        $vendorProfile?->assertOpen();
 
         if ($vendorProfile && ! ($vendorProfile->is_delivery_enabled ?? true)) {
             throw new RuntimeException('هذا المتجر يعمل بوضع العرض (الكتالوج) فقط ولا يدعم الشراء الإلكتروني حاليًا.');
@@ -51,6 +52,10 @@ class CartService
             $item->delete();
 
             return;
+        }
+
+        if ($quantity > $item->quantity) {
+            $item->product?->vendor?->vendorProfile?->assertOpen();
         }
 
         if ($item->product && $quantity > $item->product->stock) {

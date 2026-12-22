@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Filament\Vendor\Resources\Sections\Pages\CreateSection;
+use App\Filament\Vendor\Resources\Stories\Pages\CreateStory;
 use App\Models\Product;
+use App\Models\Story;
 use App\Models\User;
 use App\Models\VendorProfile;
 use App\Models\VendorSection;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -57,6 +61,23 @@ class VendorPanelTest extends TestCase
         }
     }
 
+    public function test_multiple_story_images_are_stored_as_webp_without_originals(): void
+    {
+        $disk = Storage::fake('public');
+        Livewire::actingAs($this->makeVendor())->test(CreateStory::class)
+            ->fillForm([
+                'media_type' => Story::TYPE_IMAGE,
+                'media_path' => [UploadedFile::fake()->image('one.png'), UploadedFile::fake()->image('two.jpg')],
+            ])->call('create')->assertHasNoFormErrors();
+
+        $this->assertSame(2, Story::count());
+        $this->assertCount(2, $disk->allFiles('stories'));
+        foreach (Story::all() as $story) {
+            $this->assertSame($story->media_path, $story->image);
+            $this->assertSame('image/webp', $disk->mimeType($story->media_path));
+        }
+    }
+
     public function test_vendor_sees_only_own_products(): void
     {
         $vendorA = $this->makeVendor('a@test.local', 'متجر أ');
@@ -82,6 +103,22 @@ class VendorPanelTest extends TestCase
         $this->actingAs($vendorA)
             ->get("/vendor/products/{$foreign->id}/edit")
             ->assertNotFound();
+    }
+
+    public function test_vendor_can_save_hours_and_map_and_clear_hours(): void
+    {
+        $vendor = $this->makeVendor();
+        $zone = \App\Models\DeliveryZone::create(['name' => 'غزة', 'slug' => 'gaza']);
+        $area = \App\Models\DeliveryZone::create(['name' => 'الحي', 'slug' => 'area', 'parent_id' => $zone->id]);
+        $shop = $vendor->vendorProfile;
+        $shop->update(['zone_id' => $zone->id, 'area_id' => $area->id, 'address' => 'السوق']);
+        $form = Livewire::actingAs($vendor)->test(\App\Filament\Vendor\Resources\Store\Pages\EditStore::class, ['record' => $shop->getRouteKey()]);
+        $form->fillForm(['opens_at' => '08:00', 'closes_at' => '20:00', 'maps_url' => 'https://maps.app.goo.gl/example'])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertStringStartsWith('20:00', $shop->refresh()->closes_at);
+        $this->get(route('stores.show', $shop))->assertSee('https://maps.app.goo.gl/example');
+        $form->fillForm(['opens_at' => null, 'closes_at' => null])->call('save')->assertHasNoFormErrors();
+        $this->assertNull($shop->refresh()->opens_at);
     }
 
     public function test_vendor_can_add_own_section(): void

@@ -59,6 +59,9 @@ class LoginController extends \Illuminate\Routing\Controller
         }
 
         $target = RoleHome::url($user);
+        if (str_starts_with(session('url.intended', ''), url('/email/verify').'/')) {
+            return redirect()->intended($target);
+        }
 
         if (! $user->hasAnyRole(['admin', 'vendor', 'delivery', 'delivery_manager'])) {
             return redirect()->intended($target);

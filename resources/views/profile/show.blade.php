@@ -6,6 +6,7 @@
 
     @php
         $panelUrl = \App\Support\RoleHome::url($user);
+        $uploadLimit = config('media.image.profile_upload_mb');
         $hasPanel = in_array($panelUrl, ['/admin', '/vendor', '/delivery', '/company'], true);
         $panelLabel = match ($panelUrl) {
             '/admin' => 'لوحة الأدمن',
@@ -15,6 +16,14 @@
             default => null,
         };
     @endphp
+
+    @if ($errors->hasAny(['name', 'phone', 'address', 'avatar', 'cover']))
+        <div role="alert" class="relative z-10 mb-8 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
+            <strong>لم تُحفظ التغييرات.</strong>
+            {{ $errors->first() }}
+            <a href="#profile-edit" class="underline">مراجعة البيانات</a>
+        </div>
+    @endif
 
     {{-- الغلاف بعرض الشاشة --}}
     <div style="width:100vw; margin-inline:calc(50% - 50vw); margin-top:-24px; height:clamp(190px,24vw,330px); background:linear-gradient(110deg,#064c3b,#08745c 55%,#173e83); {{ $user->cover ? "background-image:url('".Storage::disk('public')->url($user->cover)."');background-size:cover;background-position:center" : '' }}">
@@ -72,6 +81,15 @@
             </div>
         </div>
     </section>
+
+    @unless ($user->hasVerifiedEmail())
+        <form method="post" action="{{ route('verification.send') }}" class="mb-4 rounded-2xl bg-white p-4 text-sm">
+            @csrf
+            تأكد من بريدك الإلكتروني بفتح رابط التحقق المرسل إلى <bdi>{{ $user->email }}</bdi>
+            <button class="font-bold underline">إعادة إرسال رابط التحقق</button>
+        </form>
+    @endunless
+    @include('partials.order-push')
 
     {{-- بيانات المتجر للبائع --}}
     @if ($user->vendorProfile)
@@ -255,7 +273,8 @@
     <section class="rounded-3xl border border-gray-100 bg-white p-5">
         <h2 class="mb-4 text-sm font-extrabold">تعديل البيانات</h2>
 
-        <form method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data" class="space-y-4">
+        <form id="profile-edit" method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data"
+              data-upload-limit="{{ $uploadLimit }}" class="scroll-mt-36 space-y-4">
             @csrf
 
             <div class="grid gap-3 sm:grid-cols-2">
@@ -277,21 +296,23 @@
                            class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
                 </div>
 
-                <div>
-                    <label for="avatar" class="mb-1 block text-xs font-semibold text-gray-600">الصورة الشخصية</label>
-                    <input id="avatar" name="avatar" type="file" accept="image/*"
-                           class="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500 file:me-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary">
-                    <p class="mt-1 text-[10px] text-gray-400">تظهر دائرية في كل الصفحات.</p>
-                </div>
-
-                <div>
-                    <label for="cover" class="mb-1 block text-xs font-semibold text-gray-600">صورة الغلاف</label>
-                    <input id="cover" name="cover" type="file" accept="image/*"
-                           class="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500 file:me-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary">
-                </div>
+                @foreach (['avatar' => 'الصورة الشخصية', 'cover' => 'صورة الغلاف'] as $field => $label)
+                    <div class="min-w-0" data-image-field>
+                        <label for="{{ $field }}" class="mb-1 block text-xs font-semibold text-gray-600">{{ $label }}</label>
+                        <input id="{{ $field }}" name="{{ $field }}" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"
+                               aria-describedby="{{ $field }}-feedback image-help"
+                               class="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500 file:me-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary">
+                        <p id="{{ $field }}-feedback" role="alert" class="mt-1 text-xs text-rose-700">{{ $errors->first($field) }}</p>
+                        <figure hidden class="mt-2">
+                            <img alt="معاينة {{ $label }}" class="object-cover {{ $field === 'avatar' ? 'size-20 rounded-full' : 'h-20 w-full rounded-xl' }}">
+                            <figcaption class="mt-1 text-xs text-emerald-800">معاينة قبل الحفظ</figcaption>
+                        </figure>
+                    </div>
+                @endforeach
             </div>
 
-            <button type="submit" class="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white transition hover:bg-primary-600">
+            <p id="image-help" class="text-xs text-gray-600">حتى {{ $uploadLimit }} ميغابايت لكل صورة. الصيغ المقبولة JPG وPNG وWebP وGIF وBMP.</p>
+            <button type="submit" class="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white transition hover:bg-primary-600 disabled:opacity-60">
                 حفظ التغييرات
             </button>
         </form>
@@ -460,6 +481,42 @@
 @push('scripts')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            const edit = document.getElementById('profile-edit');
+            const limit = Number(edit.dataset.uploadLimit);
+            edit.querySelectorAll('[data-image-field]').forEach(field => {
+                const input = field.querySelector('input');
+                const feedback = field.querySelector('[role="alert"]');
+                const preview = field.querySelector('figure');
+                const image = preview.querySelector('img');
+                input.addEventListener('change', () => {
+                    const file = input.files[0];
+                    if (image.src) URL.revokeObjectURL(image.src);
+                    image.removeAttribute('src');
+                    preview.hidden = true;
+                    let error = '';
+                    if (file && file.size > limit * 1024 * 1024) {
+                        error = `اختر صورة بحجم لا يتجاوز ${limit} ميغابايت.`;
+                    } else if (file?.type && !input.accept.split(',').includes(file.type)) {
+                        error = 'صيغة الصورة غير مدعومة. اختر إحدى الصيغ المذكورة أدناه.';
+                    }
+                    feedback.textContent = error;
+                    input.setCustomValidity(error);
+                    if (!file || error) return;
+                    image.src = URL.createObjectURL(file);
+                    preview.hidden = false;
+                });
+            });
+
+            const save = edit.querySelector('[type="submit"]');
+            edit.addEventListener('submit', () => {
+                save.disabled = true;
+                save.textContent = 'جارٍ حفظ التغييرات…';
+            });
+            window.addEventListener('pageshow', () => {
+                save.disabled = false;
+                save.textContent = 'حفظ التغييرات';
+            });
+
             const areas = @json($regions->mapWithKeys(fn ($region) => [$region->id => $region->children->map(fn ($child) => ['id' => $child->id, 'name' => $child->name])]));
 
             document.querySelectorAll('[data-zone]').forEach((zone) => {

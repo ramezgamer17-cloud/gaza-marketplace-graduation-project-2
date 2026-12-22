@@ -48,7 +48,6 @@ class HomeController extends Controller
         // كل متجر مميز + المنتجات التي اختارها بنفسه (المميزة أولًا)
         $storeSections = VendorProfile::query()
             ->active()
-            ->with('user')
             ->orderByDesc('is_featured')
             ->orderBy('store_name')
             ->take(6)
@@ -79,7 +78,9 @@ class HomeController extends Controller
 
         $storyGroups = app(StoryFeedService::class)->feedFor($request->user(), $request->session()->getId());
 
-        return view('home', compact('categories', 'stores', 'featuredProducts', 'storeSections', 'storyGroups'))
+        $favoriteIds = $request->user()?->favorites()->pluck('product_id')->all() ?? [];
+
+        return view('home', compact('categories', 'stores', 'featuredProducts', 'storeSections', 'storyGroups', 'favoriteIds'))
             ->with('settings', SiteSetting::current());
     }
 
@@ -159,7 +160,7 @@ class HomeController extends Controller
             ->map(fn ($p) => [
                 'id' => $p->id,
                 'name' => $p->name,
-                'price' => number_format((float) $p->price, 0) . ' شيكل',
+                'price' => \App\Support\Money::format($p->selling_price),
                 'store' => $p->vendor?->vendorProfile?->store_name,
                 'thumbnail' => $p->thumbnail ? Storage::disk('public')->url($p->thumbnail) : null,
                 'url' => $p->vendor?->vendorProfile ? route('stores.show', $p->vendor->vendorProfile) : route('home'),

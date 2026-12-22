@@ -2,13 +2,13 @@
 
 namespace App\Filament\Vendor\Resources\Stories;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Vendor\Resources\Stories\Pages\CreateStory;
 use App\Filament\Vendor\Resources\Stories\Pages\EditStory;
 use App\Filament\Vendor\Resources\Stories\Pages\ListStories;
 use App\Models\Story;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -40,8 +40,6 @@ class StoryResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        $maxKb = (int) config('media.story.max_video_mb', 15) * 1024;
-
         return $schema->components([
             Radio::make('media_type')
                 ->label('نوع الوسائط')
@@ -50,21 +48,23 @@ class StoryResource extends Resource
                     Story::TYPE_VIDEO => 'فيديو قصير (حتى 30 ثانية / 15MB)',
                 ])
                 ->default(Story::TYPE_IMAGE)
+                ->afterStateUpdated(fn ($set) => $set('media_path', []))
                 ->inline()
                 ->required()
                 ->live(),
 
-            FileUpload::make('media_path')
+            MediaUpload::make('media_path')
                 ->label('ملف القصة (يمكنك رفع عدة صور معاً)')
-                ->disk('public')
-                ->directory('stories')
+                ->disk(config('media.disk', 'public'))
+                ->directory(fn ($get) => $get('media_type') === Story::TYPE_VIDEO ? 'stories/videos/raw' : 'stories')
                 ->visibility('public')
                 ->multiple(fn ($get, string $operation) => $operation === 'create' && $get('media_type') !== Story::TYPE_VIDEO)
                 ->maxFiles(10)
                 ->acceptedFileTypes(fn ($get) => $get('media_type') === Story::TYPE_VIDEO
                     ? ['video/mp4', 'video/webm', 'video/quicktime']
                     : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-                ->maxSize($maxKb)
+                ->maxSize(fn ($get) => $get('media_type') === Story::TYPE_VIDEO
+                    ? config('media.story.max_video_size_kb') : config('media.story.max_image_size_kb'))
                 ->helperText('تنتهي صلاحية القصة تلقائياً بعد 24 ساعة. عند رفع أكثر من صورة، يتم دمجها تلقائياً في قصة متجرك بمؤقت 10 ثوانٍ لكل صورة.')
                 ->required()
                 ->columnSpanFull(),

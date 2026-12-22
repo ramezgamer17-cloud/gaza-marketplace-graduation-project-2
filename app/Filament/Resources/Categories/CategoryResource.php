@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Categories;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Resources\Categories\Pages\CreateCategory;
 use App\Filament\Resources\Categories\Pages\EditCategory;
 use App\Filament\Resources\Categories\Pages\ListCategories;
@@ -11,7 +12,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -61,7 +61,7 @@ class CategoryResource extends Resource
                     ->unique(ignoreRecord: true)
                     ->helperText('اتركه فارغًا ليُولّد تلقائيًا.'),
 
-                FileUpload::make('image')
+                MediaUpload::make('image')
                     ->label('صورة التصنيف')
                     ->image()
                     ->disk('public')

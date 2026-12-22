@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VendorProfiles;
 
+use App\Filament\Forms\MediaUpload;
 use App\Filament\Resources\VendorProfiles\Pages\CreateVendorProfile;
 use App\Filament\Resources\VendorProfiles\Pages\EditVendorProfile;
 use App\Filament\Resources\VendorProfiles\Pages\ListVendorProfiles;
@@ -12,7 +13,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\ColorPicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -91,14 +91,14 @@ class VendorProfileResource extends Resource
                     ->rows(3)
                     ->columnSpanFull(),
 
-                FileUpload::make('logo')
+                MediaUpload::make('logo')
                     ->label('الشعار')
                     ->image()
                     ->disk('public')
                     ->directory('vendors/logos')
                     ->imageEditor(),
 
-                FileUpload::make('cover')
+                MediaUpload::make('cover')
                     ->label('صورة الغلاف')
                     ->image()
                     ->disk('public')
