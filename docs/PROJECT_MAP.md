@@ -49,6 +49,8 @@ Customer ──► Storefront (Blade + AJAX)
 | **Views** | `resources/views` | `layouts/app`, `home`, `cart`, `checkout`, `orders/{index,invoice,tracking}`, `stores`, `favorites`, `profile`, `payment`, `partials/product-card` |
 | **Design system** | `resources/css/marketplace.css` | Figma-derived tokens, responsive rules, motion layer |
 | **Media** | `app/Filament/Forms/MediaUpload.php`, `app/Services/MediaOptimizationService.php` | WebP uploads, legacy migration via `media:convert-images`, video stories via `ProcessStoryVideoJob` |
+| **Private documents** | `app/Console/Commands/SecureIdentityDocuments.php`, `RoleUpgradeController` | Private identity uploads, admin-only downloads and migration of legacy public copies |
+| **Private chat attachments** | `app/Console/Commands/SecureChatAttachments.php`, `ConversationPolicy` | Participant-authorized image delivery and migration of legacy public attachments |
 | **Routes** | `routes/web.php` | Storefront + AJAX endpoints + panels auto-registered by Filament |
 
 ---
@@ -82,7 +84,7 @@ erDiagram
 ## 4. Key flows
 
 - Store hours and the optional Google Maps share link live on `VendorProfile`. Hours use `Asia/Gaza`, include opening and exclude closing, including overnight intervals. Empty hours allow orders all day. Both `CartService` and `CheckoutService` check availability.
-- `AccountAccessController` uses Laravel's password broker and signed verification links. Registration sends a verification email. Unverified users can resend it from their account.
+- `PasswordCodeController` and `PasswordResetCodes` handle email password recovery with a ten-minute, single-use code, attempt limits and resend cooldown. `AccountAccessController` retains legacy reset links and signed email verification links. Registration sends a verification email. Unverified users can resend it from their account.
 
 ### Checkout → payment → orders
 ```mermaid

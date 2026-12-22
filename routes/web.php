@@ -1,8 +1,9 @@
 <?php
 
-use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\AccountAccessController;
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordCodeController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
@@ -15,9 +16,14 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\RoleUpgradeController;
 use App\Http\Controllers\StoreController;
+use App\Http\Controllers\StoreEngagementController;
 use App\Http\Controllers\StoryController;
 use App\Http\Controllers\UserProfileController;
+use App\Models\RoleUpgradeRequest;
+use App\Models\Message;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/search', [HomeController::class, 'search'])->name('search');
@@ -35,7 +41,10 @@ Route::redirect('/company/login', '/login');
 
 Route::middleware('guest')->group(function () {
     Route::view('/forgot-password', 'auth.recovery')->name('password.request');
-    Route::post('/forgot-password', [AccountAccessController::class, 'send'])->middleware('throttle:5,1,recovery')->name('password.email');
+    Route::post('/forgot-password', [PasswordCodeController::class, 'send'])->middleware('throttle:5,1,recovery')->name('password.email');
+    Route::get('/reset-password/code', [PasswordCodeController::class, 'form'])->name('password.code');
+    Route::post('/reset-password/code', [PasswordCodeController::class, 'reset'])->middleware('throttle:8,1,reset-code')->name('password.update-code');
+    Route::post('/reset-password/code/resend', [PasswordCodeController::class, 'resend'])->middleware('throttle:5,1,resend-code')->name('password.resend-code');
     Route::get('/reset-password/{token}', [AccountAccessController::class, 'form'])->name('password.reset');
     Route::post('/reset-password', [AccountAccessController::class, 'reset'])->middleware('throttle:8,1,reset')->name('password.update');
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -53,6 +62,28 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/messages/{message}/attachment', function (Message $message) {
+        Gate::authorize('view', $message->conversation);
+        abort_unless($message->attachment_path, 404);
+        $diskName = $message->attachment_disk ?: 'public';
+        abort_unless(in_array($diskName, ['local', 'public'], true), 404);
+        $disk = Storage::disk($diskName);
+        abort_unless($disk->exists($message->attachment_path), 404);
+
+        return $disk->response($message->attachment_path, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
+    })->name('messages.attachment');
+    Route::get('/admin/role-requests/{roleUpgradeRequest}/document', function (RoleUpgradeRequest $roleUpgradeRequest) {
+        abort_unless(auth()->user()->hasRole('admin'), 403);
+        $path = $roleUpgradeRequest->identity_document;
+        abort_unless($path, 404);
+        $disk = Storage::disk($roleUpgradeRequest->identity_document_disk ?: 'public');
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->download($path, null, ['Cache-Control' => 'private, no-store']);
+    })->name('admin.role-requests.document');
     Route::redirect('/email/verify', '/account')->name('verification.notice');
     Route::get('/email/verify/{id}/{hash}', [AccountAccessController::class, 'verify'])->middleware('signed')->name('verification.verify');
     Route::post('/email/verification-notification', [AccountAccessController::class, 'resend'])->middleware('throttle:3,1,verify')->name('verification.send');
@@ -92,8 +123,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/favorites/{product}', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 
-    Route::post('/store/{vendorProfile}/favorite', [\App\Http\Controllers\StoreEngagementController::class, 'toggleFavorite'])->name('stores.favorite');
-    Route::post('/store/{vendorProfile}/rate', [\App\Http\Controllers\StoreEngagementController::class, 'rate'])->name('stores.rate');
+    Route::post('/store/{vendorProfile}/favorite', [StoreEngagementController::class, 'toggleFavorite'])->name('stores.favorite');
+    Route::post('/store/{vendorProfile}/rate', [StoreEngagementController::class, 'rate'])->name('stores.rate');
     Route::post('/api/media/presign', [StoryController::class, 'presign'])->name('media.presign');
 
     // مسارات قبول ورفض التوصيل التفاعلية (AJAX & Form)

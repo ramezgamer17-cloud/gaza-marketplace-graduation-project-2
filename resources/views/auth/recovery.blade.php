@@ -1,24 +1,23 @@
 @extends('layouts.app')
 @section('title', 'استعادة الحساب')
 @section('content')
-<form method="post" action="{{ route(isset($token) ? 'password.update' : 'password.email') }}" class="mx-auto my-10 max-w-md space-y-5 rounded-3xl bg-white p-6 shadow-sm">
-    @csrf
-    <h1 class="text-xl font-bold">{{ isset($token) ? 'تعيين كلمة مرور جديدة' : 'نسيت كلمة المرور؟' }}</h1>
-    @if ($errors->any()) <p role="alert" class="text-red-600">{{ $errors->first() }}</p> @endif
-    @if (session('status')) <p role="status">{{ session('status') }}</p> @endif
-    <label class="block">البريد الإلكتروني
-        <input class="mt-2 w-full rounded-xl border p-3" dir="ltr" name="email" type="email" autocomplete="email" required value="{{ old('email', request()->string('email')->toString()) }}">
-    </label>
-    @isset($token)
-        <input type="hidden" name="token" value="{{ $token }}">
-        @foreach (['password' => 'كلمة المرور الجديدة', 'password_confirmation' => 'تأكيد كلمة المرور'] as $name => $label)
-            <label class="block">{{ $label }}
-                <input class="mt-2 w-full rounded-xl border p-3" type="password" name="{{ $name }}" autocomplete="new-password" minlength="8" required>
-            </label>
-        @endforeach
-        <a href="{{ route('password.request') }}" class="block underline">طلب رابط جديد</a>
-    @endisset
-    <button class="w-full rounded-xl bg-emerald-700 p-3 font-bold text-white">{{ isset($token) ? 'حفظ كلمة المرور' : 'إرسال رابط الاستعادة' }}</button>
-    <a class="block text-center underline" href="{{ route('login') }}">العودة لتسجيل الدخول</a>
-</form>
+@include('auth.recovery-style')
+<section class="recovery-card" dir="rtl" aria-labelledby="recovery-title">
+    <div class="recovery-icon" aria-hidden="true">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+    </div>
+    <div class="rc-steps" aria-label="الخطوة الأولى من خطوتين"><span class="active"></span><span></span></div>
+    <h1 id="recovery-title">نسيت كلمة المرور؟</h1>
+    <p class="rc-description">أدخل بريد حسابك وسنرسل لك رمز تحقق لاستعادة الدخول.</p>
+    @if($errors->any()) <p class="rc-message rc-error" role="alert">{{ $errors->first() }}</p> @endif
+    @if(session('status')) <p class="rc-message" role="status">{{ session('status') }}</p> @endif
+    <form method="post" action="{{ route('password.email') }}">
+        @csrf
+        <label class="rc-field">البريد الإلكتروني
+            <input name="email" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com" required value="{{ old('email') }}">
+        </label>
+        <button class="rc-submit" type="submit">إرسال رمز التحقق</button>
+    </form>
+    <div class="rc-links"><a href="{{ route('login') }}">العودة لتسجيل الدخول</a></div>
+</section>
 @endsection

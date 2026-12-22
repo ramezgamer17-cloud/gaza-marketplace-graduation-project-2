@@ -125,6 +125,7 @@ class ChatService
                 'sender_id' => $sender->id,
                 'body' => $body,
                 'attachment_path' => $attachmentPath,
+                'attachment_disk' => $attachmentPath ? 'local' : null,
             ]);
 
             $conversation->update([

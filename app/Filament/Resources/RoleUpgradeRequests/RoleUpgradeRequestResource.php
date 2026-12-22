@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoleUpgradeRequests;
 
+use App\Filament\Pages\Messages;
 use App\Filament\Resources\RoleUpgradeRequests\Pages\ListRoleUpgradeRequests;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryProfile;
@@ -69,6 +70,12 @@ class RoleUpgradeRequestResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
+                Action::make('document')
+                    ->label('تنزيل مستند الهوية')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->visible(fn (RoleUpgradeRequest $record) => filled($record->identity_document))
+                    ->url(fn (RoleUpgradeRequest $record) => route('admin.role-requests.document', $record))
+                    ->openUrlInNewTab(),
                 Action::make('approve')
                     ->label('موافقة وتفعيل')
                     ->icon('heroicon-o-check-circle')
@@ -87,7 +94,7 @@ class RoleUpgradeRequestResource extends Resource
                                 VendorProfile::updateOrCreate(
                                     ['user_id' => $user->id],
                                     [
-                                        'store_name' => $payload['store_name'] ?: ($user->name . ' متجر'),
+                                        'store_name' => $payload['store_name'] ?: ($user->name.' متجر'),
                                         'store_type' => $payload['store_type'] ?: 'general',
                                         'phone' => $user->phone,
                                         'address' => $payload['address'] ?? $user->address,
@@ -99,7 +106,7 @@ class RoleUpgradeRequestResource extends Resource
                                 );
                             } elseif ($record->requested_role === RoleUpgradeRequest::ROLE_DELIVERY_MANAGER) {
                                 $company = DeliveryCompany::create([
-                                    'name' => $payload['company_name'] ?: ('شركة ' . $user->name),
+                                    'name' => $payload['company_name'] ?: ('شركة '.$user->name),
                                     'phone' => $user->phone,
                                     'address' => $payload['address'] ?? $user->address,
                                     'zone_id' => $payload['zone_id'] ?? null,
@@ -172,7 +179,7 @@ class RoleUpgradeRequestResource extends Resource
                             $record->update(['status' => RoleUpgradeRequest::STATUS_UNDER_REVIEW]);
                         }
                     })
-                    ->url(fn () => \App\Filament\Pages\Messages::getUrl()),
+                    ->url(fn () => Messages::getUrl()),
             ]);
     }
 

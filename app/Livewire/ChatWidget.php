@@ -9,6 +9,7 @@ use App\Services\ChatService;
 use App\Services\MediaOptimizationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -179,13 +180,14 @@ class ChatWidget extends Component
         }
 
         try {
+            Gate::forUser($user)->authorize('sendMessage', $conversation);
             $attachmentPath = null;
             if ($this->attachment) {
                 $attachmentPath = app(MediaOptimizationService::class)->storeOptimizedImage(
                     $this->attachment,
                     'chat-attachments',
                     'default',
-                    'public'
+                    'local'
                 );
             }
 
