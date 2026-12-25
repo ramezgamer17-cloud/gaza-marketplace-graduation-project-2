@@ -808,3 +808,15 @@ html.dark :is(.border-gray-100,.border-gray-200,.border-slate-200) { border-colo
     .shop-hours { animation:hours-enter .25s ease-out }
     @keyframes hours-enter { from { opacity:0; translate:0 3px } }
 }
+
+.quick-add {background:#057354;color:white;border-radius:14px;padding:10px 16px;font-size:14px;font-weight:bold;cursor:pointer}
+.quick-add:hover {background:#045842}
+#store-editor {margin:auto;width:min(94vw,460px);max-height:88dvh;border-radius:22px;padding:22px;background:var(--surface,#fff);color:var(--ink,#12372f)}
+#store-editor::backdrop {background:#001b17aa;backdrop-filter:blur(4px)}
+#store-editor label {display:block;font-size:14px;font-weight:bold}
+#store-editor :is(input,textarea,select) {display:block;width:100%;padding:10px;border:1px solid #819d96;border-radius:12px;margin:6px 0;background:inherit;color:inherit}
+#store-editor input[type=hidden],#store-editor [hidden] {display:none}
+#store-editor option {color:#142f28;background:white}
+
+button:has([data-chat-badge]) {position:relative}
+[data-chat-badge]:not([hidden]) {position:absolute;top:0;right:0;display:grid;place-items:center;min-width:19px;height:19px;border-radius:99px;background:#c72034;color:white;padding:0 4px;font:700 11px Arial;box-shadow:0 0 0 2px #fff;direction:ltr;pointer-events:none}

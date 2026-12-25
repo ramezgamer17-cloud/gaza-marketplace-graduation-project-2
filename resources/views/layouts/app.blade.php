@@ -127,7 +127,7 @@
                         <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                         </svg>
-                        <span>المحادثات</span>
+                        <span>المحادثات</span><b hidden data-chat-badge aria-live="polite"></b>
                         @if ($unreadChatCount > 0)
                             <b>{{ $unreadChatCount > 99 ? '99+' : $unreadChatCount }}</b>
                         @endif
@@ -458,7 +458,7 @@
         @auth
             <button type="button" onclick="window.Livewire?.dispatch('open-chat-widget')">
                 <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                <span>المحادثات</span>
+                <span>المحادثات</span><b hidden data-chat-badge aria-live="polite"></b>
             </button>
         @endauth
         <a href="{{ auth()->check() ? route('profile.show') : route('login') }}" class="{{ request()->routeIs('profile.*') ? 'active' : '' }}">

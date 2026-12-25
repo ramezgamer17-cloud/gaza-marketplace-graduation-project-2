@@ -1,3 +1,3 @@
-@if (auth()->user()?->hasAnyRole(['vendor', 'delivery_manager', 'delivery']))
+@auth
     @livewire('order-alerts')
-@endif
+@endauth

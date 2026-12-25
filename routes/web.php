@@ -17,10 +17,11 @@ use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\RoleUpgradeController;
 use App\Http\Controllers\StoreController;
 use App\Http\Controllers\StoreEngagementController;
+use App\Http\Controllers\StoreManagementController;
 use App\Http\Controllers\StoryController;
 use App\Http\Controllers\UserProfileController;
-use App\Models\RoleUpgradeRequest;
 use App\Models\Message;
+use App\Models\RoleUpgradeRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -136,6 +137,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/favorites/{product}', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 
+    Route::post('/store/{vendorProfile:slug}/manage', StoreManagementController::class)->middleware('throttle:30,1')->name('stores.manage');
     Route::post('/store/{vendorProfile}/favorite', [StoreEngagementController::class, 'toggleFavorite'])->name('stores.favorite');
     Route::post('/store/{vendorProfile}/rate', [StoreEngagementController::class, 'rate'])->name('stores.rate');
     Route::post('/api/media/presign', [StoryController::class, 'presign'])->name('media.presign');

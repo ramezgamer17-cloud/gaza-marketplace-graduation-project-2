@@ -204,3 +204,8 @@ graphify cluster-only . --no-label   # refresh communities + report + HTML
 ---
 
 *Generated with [graphify](https://github.com/Graphify-Labs/graphify) v0.9.125 — code-only mode (local AST, zero API tokens).*
+
+### Storefront editing, favorites and offline browsing
+- Owner-only POST /store/{vendorProfile:slug}/manage → StoreManagementController. The dialog in stores/manage uses the same VendorSection, Product and Story rows as the vendor panel.
+- Product events → CatalogUpdate → database, OrderAlerts and optional Web Push. Store favorites receive new listings, product favorites receive price changes.
+- resources/js/offline.js stores public catalog fields and small previews locally. public/order-push-sw.js falls back to public/offline.html only on public catalog navigation failures. Never cache authenticated HTML, chat or writes.

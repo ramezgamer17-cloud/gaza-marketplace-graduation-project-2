@@ -75,6 +75,10 @@ class SendWebPush implements ShouldQueue
         $user = $device->user;
         $notification = $user->unreadNotifications()->find($this->notificationId);
         $data = $notification?->data;
+        if (isset($data['catalog_id'])) {
+            return ['title' => 'سوق غزة · '.$data['title'], 'body' => $data['body'],
+                'tag' => 'catalog-'.$notification->id, 'url' => '/favorites'];
+        }
         if (! isset($data['order_id']) || ! ($order = Order::find($data['order_id']))
             || ! OrderAlert::isCurrent($user, $order, $data)) {
             return null;

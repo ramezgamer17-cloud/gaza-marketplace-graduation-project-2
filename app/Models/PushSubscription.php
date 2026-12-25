@@ -33,7 +33,8 @@ class PushSubscription extends Model
 
     public static function eligible(User $user): bool
     {
-        return $user->is_active && $user->hasAnyRole(['vendor', 'delivery_manager', 'delivery']);
+        return $user->is_active && ($user->hasAnyRole(['vendor', 'delivery_manager', 'delivery'])
+            || $user->favorites()->exists() || StoreFavorite::where('user_id', $user->id)->exists());
     }
 
     public static function currentDevice(User $user): ?self

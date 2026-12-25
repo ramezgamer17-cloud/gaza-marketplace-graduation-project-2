@@ -22,8 +22,8 @@ class OrderAlerts extends Component
         // Keep older notifications in the bell. A toast is only useful for recent work.
         $recent = $user->unreadNotifications()
             ->where('created_at', '>=', now()->subMinutes(2))
-            ->where('data->format', 'filament')
-            ->whereNotNull('data->order_id')
+            ->where(fn ($q) => $q->whereNotNull('data->catalog_id')
+                ->orWhere(fn ($orders) => $orders->where('data->format', 'filament')->whereNotNull('data->order_id')))
             ->get()
             ->toBase()
             ->keyBy(fn ($notification) => 'order-toast:'.$notification->id);
@@ -42,6 +42,14 @@ class OrderAlerts extends Component
         $alerts = [];
         foreach ($pending->reverse() as $key => $notification) {
             $data = $notification->data;
+            if (isset($data['catalog_id'])) {
+                if (Cache::add($key, true, now()->addMinutes(3))) {
+                    $alerts[] = ['id' => $notification->id, 'order' => 'catalog-'.$data['catalog_id'],
+                        'title' => $data['title'], 'body' => $data['body'], 'url' => $data['url'], 'ready' => false, 'catalog' => true];
+                }
+
+                continue;
+            }
             $order = $orders->get($data['order_id']);
             if (! $order || ! OrderAlert::isCurrent($user, $order, $data)) {
                 continue;

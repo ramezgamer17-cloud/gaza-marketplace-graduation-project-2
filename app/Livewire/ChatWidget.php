@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\ChatService;
@@ -299,7 +300,8 @@ class ChatWidget extends Component
             return 0;
         }
 
-        return (int) $this->conversations->sum('unread_count');
+        return Message::whereNull('read_at')->where('sender_id', '!=', $user->id)
+            ->whereHas('conversation', fn ($q) => $q->forUser($user))->count();
     }
 
     public function getActiveConversationProperty(): ?Conversation

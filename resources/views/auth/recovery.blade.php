@@ -8,6 +8,7 @@
     </div>
     <div class="rc-steps" aria-label="الخطوة الأولى من خطوتين"><span class="active"></span><span></span></div>
     <h1 id="recovery-title">نسيت كلمة المرور؟</h1>
+    <p class="rc-description">لم تصلك الرسالة؟ تفقّد مجلد الرسائل غير المرغوب فيها (Spam).</p>
     <p class="rc-description">أدخل بريد حسابك وسنرسل لك رمز تحقق لاستعادة الدخول.</p>
     @if($errors->any()) <p class="rc-message rc-error" role="alert">{{ $errors->first() }}</p> @endif
     @if(session('status')) <p class="rc-message" role="status">{{ session('status') }}</p> @endif

@@ -8,6 +8,7 @@
     </div>
     <div class="rc-steps" aria-label="الخطوة الثانية من خطوتين"><span class="active"></span><span class="active"></span></div>
     <h1 id="code-title">تحقق من بريدك</h1>
+    <p class="rc-description">لم تصلك الرسالة؟ تفقّد مجلد الرسائل غير المرغوب فيها (Spam).</p>
     <p class="rc-description">أدخل الرمز المرسل إلى <bdi>{{ session('reset_email') }}</bdi> واختر كلمة مرور جديدة.</p>
     @if($errors->any()) <p class="rc-message rc-error" role="alert">{{ $errors->first() }}</p> @endif
     @if(session('status')) <p class="rc-message" role="status">{{ session('status') }}</p> @endif

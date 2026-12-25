@@ -19,7 +19,7 @@
             <a :href="item.url" class="min-w-0 flex-1 text-start text-white">
                 <strong class="block text-sm font-bold" x-text="item.title"></strong>
                 <span class="mt-1 block text-xs leading-5" x-text="item.body"></span>
-                <span class="mt-2 block text-xs font-bold underline">عرض الطلب</span>
+                <span class="mt-2 block text-xs font-bold underline" x-text="item.catalog ? 'عرض المتجر' : 'عرض الطلب'">عرض الطلب</span>
             </a>
             <button type="button" aria-label="إغلاق الإشعار" class="size-8 shrink-0 rounded-full bg-white/10"
                     x-on:click="close(item.id)">✕</button>

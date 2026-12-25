@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Notifications\CatalogUpdate;
+use App\Services\MediaOptimizationService;
 use App\Support\Money;
 use App\Support\Slug;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,12 +54,19 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        static::created(fn (Product $product) => CatalogUpdate::publish($product, true));
+        static::updated(function (Product $product) {
+            if ($product->wasChanged(['price', 'is_active'])) {
+                CatalogUpdate::publish($product, $product->wasChanged('is_active'));
+            }
+        });
+
         static::creating(function (Product $product) {
             $product->slug ??= Slug::make($product->name);
         });
 
         static::saving(function (Product $product): void {
-            $media = app(\App\Services\MediaOptimizationService::class);
+            $media = app(MediaOptimizationService::class);
 
             if ($product->isDirty('thumbnail') && $product->thumbnail) {
                 $product->thumbnail = $media->convertStoredImageToWebp($product->thumbnail);

@@ -119,7 +119,18 @@ class MediaOptimizationService
             }
             $quality = (int) config('media.image.quality', 82);
 
-            return (string) $image->toWebp($quality);
+            // Keep documents legible. Bound costly retries on detailed photographs.
+            if ($preset === 'document') {
+                return (string) $image->toWebp($quality);
+            }
+            $story = $preset === 'story';
+            $encoded = (string) $image->toWebp(min($quality, $story ? 68 : 75));
+            if (strlen($encoded) > ($story ? 245760 : 327680)) {
+                $image->scaleDown(width: $story ? 720 : 1000, height: $story ? 1280 : 1000);
+                $encoded = (string) $image->toWebp(min($quality, 64));
+            }
+
+            return $encoded;
         } catch (Throwable) {
             return null;
         }

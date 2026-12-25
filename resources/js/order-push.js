@@ -54,7 +54,7 @@ async function setupPush() {
         toggle.disabled = test.disabled = false;
         toggle.textContent = active ? 'إيقاف الإشعارات' : 'تفعيل الإشعارات';
         test.hidden = !active;
-        explain(active ? 'الإشعارات مفعّلة حتى عند إغلاق الموقع. تتوقف عند تسجيل الخروج.' : 'استقبل تنبيهات الطلبات حتى لو أغلقت الموقع.');
+        explain(active ? 'الإشعارات مفعّلة حتى عند إغلاق الموقع. تتوقف عند تسجيل الخروج.' : 'استقبل تنبيهات الطلبات والمفضلة حتى لو أغلقت الموقع.');
     }
 
     try {

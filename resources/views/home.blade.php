@@ -79,6 +79,16 @@
         <section class="mt-6 reveal" x-data="{
             groups: @js($storyGroups->values()),
             open: false,
+            picker: false,
+            togglePicker() {
+                this.picker = !this.picker;
+                const video = this.$refs.player;
+                if (this.picker) {
+                    this.stopTimer();
+                    video?.pause();
+                } else if (video) video.play().catch(() => {});
+                else this.startTimer();
+            },
             groupIndex: 0,
             storyIndex: 0,
             progress: 0,
@@ -87,6 +97,7 @@
             get currentGroup() { return this.groups[this.groupIndex] ?? null; },
             get currentStory() { return this.currentGroup?.stories?.[this.storyIndex] ?? null; },
             openGroup(idx) {
+                this.picker = false;
                 this.groupIndex = idx;
                 this.storyIndex = 0;
                 this.open = true;
@@ -97,6 +108,8 @@
             close() {
                 this.stopTimer();
                 this.open = false;
+                this.picker = false;
+                this.$refs.player?.pause();
                 document.body.style.overflow = '';
             },
             stopTimer() {
@@ -109,6 +122,12 @@
                 this.stopTimer();
                 this.progress = 0;
                 const s = this.currentStory;
+                const upcoming = this.currentGroup?.stories[this.storyIndex + 1] ?? this.groups[this.groupIndex + 1]?.stories[0];
+                if (upcoming?.media_type === 'image' && !navigator.connection?.saveData) {
+                    const preview = new Image();
+                    preview.fetchPriority = 'low';
+                    preview.src = upcoming.media_url;
+                }
                 if (!s || s.media_type === 'video') return;
                 const stepMs = 50;
                 const increment = (stepMs / this.imageDurationMs) * 100;
@@ -124,6 +143,7 @@
                 this.progress = Math.min(100, (el.currentTime / el.duration) * 100);
             },
             next() {
+                if (this.picker) return;
                 if (!this.currentGroup) { this.close(); return; }
                 if (this.storyIndex + 1 < this.currentGroup.stories.length) {
                     this.storyIndex++;
@@ -139,6 +159,7 @@
                 }
             },
             prev() {
+                if (this.picker) return;
                 if (this.storyIndex > 0) {
                     this.storyIndex--;
                     this.startTimer();
@@ -195,7 +216,7 @@
                 <div x-show="open"
                      x-cloak
                      @click.self="close()"
-                     @keydown.escape.window="close()"
+                     @keydown.escape.window="if(open) picker ? togglePicker() : close()"
                      @keydown.arrow-left.window="if(open) next()"
                      @keydown.arrow-right.window="if(open) prev()"
                      class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/95 p-3 sm:p-6 backdrop-blur-md">
@@ -226,13 +247,27 @@
                                     <p class="text-[10px] text-white/60" x-text="currentStory?.created_human"></p>
                                 </div>
                             </a>
+                            <button type="button" @click="togglePicker()" :aria-expanded="picker" aria-label="عرض متاجر الستوري" class="grid size-10 place-items-center rounded-full bg-white/15">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :class="picker && 'rotate-180'"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
                             <button type="button" @click="close()" class="grid size-8 place-items-center rounded-full bg-white/15 text-sm font-bold text-white transition hover:bg-white/25">✕</button>
                         </div>
 
+                        <div x-show="picker" x-transition.opacity class="flex shrink-0 gap-3 overflow-x-auto bg-slate-900 p-3">
+                            <template x-for="(shop,i) in groups" :key="i">
+                                <button type="button" class="w-20 shrink-0 text-center text-xs text-white" @click="openGroup(i)">
+                                    <span class="mx-auto grid size-14 place-items-center overflow-hidden rounded-full bg-emerald-800 ring-2" :class="i===groupIndex ? 'ring-white' : 'ring-emerald-400'">
+                                        <template x-if="shop.logo_url"><img :src="shop.logo_url" loading="lazy" class="size-full object-cover"></template>
+                                        <template x-if="!shop.logo_url"><span x-text="shop.store_name.slice(0,1)"></span></template>
+                                    </span>
+                                    <span class="mt-2 block truncate" x-text="(shop.is_favorite ? '♥ ' : '') + shop.store_name"></span>
+                                </button>
+                            </template>
+                        </div>
                         {{-- Media --}}
                         <div class="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
-                            <template x-if="currentStory && currentStory.media_type === 'video'">
-                                <video :src="currentStory.media_url"
+                            <template x-if="open && currentStory && currentStory.media_type === 'video'">
+                                <video x-ref="player" :src="currentStory.media_url"
                                        controls
                                        autoplay
                                        playsinline
@@ -240,12 +275,12 @@
                                        @ended="next()"
                                        class="max-h-full w-full object-contain"></video>
                             </template>
-                            <template x-if="currentStory && currentStory.media_type !== 'video'">
+                            <template x-if="open && currentStory && currentStory.media_type !== 'video'">
                                 <img :src="currentStory.media_url" class="max-h-full w-full object-contain select-none">
                             </template>
 
-                            <button type="button" @click="prev()" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold text-white hover:bg-black/80">›</button>
-                            <button type="button" @click="next()" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold text-white hover:bg-black/80">‹</button>
+                            <button type="button" aria-label="القصة السابقة" @click="prev()" class="absolute top-0 right-0 w-1/3 text-right" :style="{ bottom: currentStory?.media_type==='video' ? '58px' : '0' }"><span class="m-2 rounded-full bg-black/50 px-3 py-2 text-white">›</span></button>
+                            <button type="button" aria-label="القصة التالية" @click="next()" class="absolute top-0 left-0 w-1/3 text-left" :style="{ bottom: currentStory?.media_type==='video' ? '58px' : '0' }"><span class="m-2 rounded-full bg-black/50 px-3 py-2 text-white">‹</span></button>
                         </div>
 
                         {{-- Footer Caption / Link --}}

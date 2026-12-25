@@ -13,6 +13,15 @@
         <a href="{{ route('stores.index') }}" class="btn-ghost">تصفّح المتاجر</a>
     </div>
 
+    @php($updates = auth()->user()->notifications()->whereNotNull('data->catalog_id')->latest()->limit(10)->get())
+    @if($updates->isNotEmpty())
+        <details class="panel mb-6 p-4">
+            <summary class="cursor-pointer font-bold">آخر تنبيهات المفضلة</summary>
+            @foreach($updates as $update)
+                <a class="block py-3" href="{{ $update->data['url'] }}">{{ $update->data['title'] }} · {{ $update->data['body'] }} <small>{{ $update->created_at->diffForHumans() }}</small></a>
+            @endforeach
+        </details>
+    @endif
     {{-- المتاجر المفضلة --}}
     <section class="mb-8">
         <div class="mb-3 flex items-center justify-between">

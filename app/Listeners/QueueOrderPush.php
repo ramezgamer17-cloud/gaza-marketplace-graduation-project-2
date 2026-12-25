@@ -15,8 +15,8 @@ class QueueOrderPush
     {
         $notification = $event->response;
         if ($event->channel !== 'database' || ! $notification instanceof DatabaseNotification
-            || ! in_array($notification->data['panel'] ?? null, ['vendor', 'company', 'delivery'], true)
-            || ! isset($notification->data['order_id'], $notification->data['stage'])
+            || (! isset($notification->data['catalog_id']) && (! in_array($notification->data['panel'] ?? null, ['vendor', 'company', 'delivery'], true)
+            || ! isset($notification->data['order_id'], $notification->data['stage'])))
             || ! PushSubscription::configured()) {
             return;
         }

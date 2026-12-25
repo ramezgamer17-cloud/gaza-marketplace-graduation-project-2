@@ -32,6 +32,9 @@
                         {{ $vendorProfile->full_address ?: 'غزة' }}
                         @if ($vendorProfile->delivery_time) · التجهيز خلال {{ $vendorProfile->delivery_time }} دقيقة @endif
                     </p>
+                    @if($manage)
+                        <button type="button" class="quick-add" data-quick="story">＋ إضافة ستوري</button>
+                    @endif
                     @include('partials.store-hours', ['shop' => $vendorProfile])
                     @if ($vendorProfile->maps_url)
                         <a class="text-sm font-bold underline" href="{{ $vendorProfile->maps_url }}" target="_blank" rel="noopener noreferrer">موقع المحل على خرائط Google ↗</a>
@@ -109,18 +112,32 @@
         </div>
     </section>
 
-    {{-- الأقسام --}}
+    @if($manage)
+        @if(session('quick_saved')) <p role="status" class="mb-4">{{ session('quick_saved') }}</p> @endif
+        @if($errors->any()) <p role="alert" class="mb-4 text-red-500">{{ $errors->first() }}</p> @endif
+    @endif
     @forelse ($sections as $section)
-        @if ($section->products->isNotEmpty())
+        @if ($manage || $section->products->isNotEmpty())
             <section class="mb-8">
-                <div class="mb-3 flex items-center gap-2">
+                <div class="mb-3 flex flex-wrap items-center gap-2">
                     <h2 class="text-lg font-extrabold">{{ $section->name }}</h2>
                     <span class="text-xs text-gray-400">{{ $section->products->count() }} منتج</span>
+                    @if($manage)
+                        <button class="quick-add" data-quick="product" data-section="{{ $section->id }}">＋ إضافة منتج</button>
+                        <button class="quick-add" data-quick="section" data-record="{{ $section->id }}" data-name="{{ $section->name }}" data-sort_order="{{ $section->sort_order }}">تعديل القسم · ترتيب {{ $section->sort_order }}</button>
+                    @endif
                 </div>
 
                 <div class="product-grid">
                     @foreach ($section->products as $product)
+                        @if($manage)<div class="grid gap-2">@endif
                         @include('partials.product-card', ['product' => $product])
+                        @if($manage)
+                            <button class="quick-add" data-quick="product" data-record="{{ $product->id }}" data-section="{{ $section->id }}"
+                                data-name="{{ $product->name }}" data-description="{{ $product->description }}" data-price="{{ $product->price }}"
+                                data-stock="{{ $product->stock }}" data-category_id="{{ $product->category_id }}">تعديل المنتج · المخزون {{ $product->stock }}</button>
+                            </div>
+                        @endif
                     @endforeach
                 </div>
             </section>
@@ -146,6 +163,9 @@
         </section>
     @endif
 
+    @if($manage)
+        @include('stores.manage')
+    @endif
 @endsection
 
 @push('scripts')

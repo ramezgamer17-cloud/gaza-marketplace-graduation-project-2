@@ -2,6 +2,9 @@
      x-data="{ imageUrl: '' }"
      @chat-image-open="imageUrl = $event.detail.url; $refs.imageDialog.showModal()">
     @auth
+        @unless($embedded)
+            <span hidden @if(!$isOpen) wire:poll.7s @endif data-chat-unread="{{ $this->totalUnread }}"></span>
+        @endunless
         {{-- Chat Panel / Drawer (Dark high-contrast theme) --}}
         @if ($isOpen || $embedded)
             <div wire:poll.3s

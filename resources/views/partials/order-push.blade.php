@@ -12,8 +12,8 @@
             </svg>
         </span>
         <div class="min-w-0 flex-1 basis-44">
-            <h2 class="text-sm font-bold text-gray-900 dark:text-white">إشعارات الطلبات على هذا الجهاز</h2>
-            <p data-status role="status" class="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">استقبل تنبيهات الطلبات حتى لو أغلقت الموقع.</p>
+            <h2 class="text-sm font-bold text-gray-900 dark:text-white">إشعارات الطلبات على هذا الجهاز وتنبيهات المفضلة</h2>
+            <p data-status role="status" class="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">استقبل تنبيهات الطلبات والمفضلة حتى لو أغلقت الموقع.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <button type="button" data-test hidden class="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">إرسال تجربة</button>

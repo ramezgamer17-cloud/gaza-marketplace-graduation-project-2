@@ -15,3 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSearchAutocomplete();
 });
 import './market-theme';
+
+import './store-editor'
+import './chat-badge'
+import './offline'

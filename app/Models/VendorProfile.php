@@ -156,6 +156,11 @@ class VendorProfile extends Model
             ->implode(' - ');
     }
 
+    public function manageableBy(?User $user): bool
+    {
+        return $this->is_active && $user?->is_active && $user->id === (int) $this->user_id && $user->hasRole('vendor');
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\VendorProfile;
 use Illuminate\Contracts\View\View;
@@ -41,11 +42,13 @@ class StoreController extends Controller
         abort_unless($vendorProfile->is_active, 404);
 
         $vendorProfile->load('user');
+        $manage = $vendorProfile->manageableBy(auth()->user());
+        $quickCategories = $manage ? Category::active()->orderBy('name')->pluck('name', 'id') : [];
 
         $sections = $vendorProfile->user
             ->sections()
             ->where('is_active', true)
-            ->with(['products' => fn ($query) => $query->active()->inStock()->orderByDesc('is_featured')])
+            ->with(['products' => fn ($query) => $query->active()->where('user_id', $vendorProfile->user_id)->when(! $manage, fn ($q) => $q->inStock())->orderByDesc('is_featured')])
             ->orderBy('sort_order')
             ->get();
 
@@ -67,7 +70,7 @@ class StoreController extends Controller
             : null;
 
         return view('stores.show', compact(
-            'vendorProfile', 'sections', 'products', 'uncategorized',
+            'manage', 'quickCategories', 'vendorProfile', 'sections', 'products', 'uncategorized',
             'isFavorited', 'ratingAverage', 'ratingCount', 'userRating'
         ));
     }
