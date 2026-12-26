@@ -118,10 +118,6 @@ class CheckoutController extends Controller
             'payment_method' => 'طريقة الدفع',
         ]);
 
-        if ($validated['payment_method'] === 'jawwal_pay' && ! app()->environment('local', 'testing')) {
-            return back()->withInput()->withErrors(['payment_method' => 'جوال بي غير متاح حالياً. اختر الدفع عند الاستلام.']);
-        }
-
         $cart = $this->cart->forUser(auth()->user())->fresh();
 
         try {

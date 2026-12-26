@@ -73,17 +73,17 @@
 
                 
                 <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-3">
-                    <input type="radio" name="payment_method" value="jawwal_pay" @disabled(!app()->environment('local', 'testing')) @checked(app()->environment('local', 'testing') && old('payment_method', 'jawwal_pay') === 'jawwal_pay') class="size-4 text-primary focus:ring-primary">
+                    <input type="radio" name="payment_method" value="jawwal_pay" @checked(old('payment_method', 'jawwal_pay') === 'jawwal_pay') class="size-4 text-primary focus:ring-primary">
                     <span class="flex-1">
                         <span class="block text-sm font-bold text-ink">جوال بي (Jawwal Pay)</span>
-                        <span class="block text-[11px] text-gray-500">{{ app()->environment('local', 'testing') ? 'محاكاة للدفع على السيرفر المحلي.' : 'غير متاح حالياً، بانتظار ربط خدمة جوال بي.' }}</span>
+                        <span class="block text-[11px] text-gray-500">محاكاة تجريبية، لا يتم خصم أي مبلغ حقيقي.</span>
                     </span>
                     <span class="rounded-lg bg-primary px-2 py-1 text-[10px] font-bold text-white">موصى به</span>
                 </label>
 
                 @error('payment_method')<p role="alert">{{ $message }}</p>@enderror
                 <label class="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 px-3 py-3">
-                    <input type="radio" name="payment_method" value="cash_on_delivery" @checked(!app()->environment('local', 'testing') || old('payment_method') === 'cash_on_delivery') class="size-4 text-primary focus:ring-primary">
+                    <input type="radio" name="payment_method" value="cash_on_delivery" @checked(old('payment_method') === 'cash_on_delivery') class="size-4 text-primary focus:ring-primary">
                     <span class="flex-1">
                         <span class="block text-sm font-bold text-ink">الدفع عند الاستلام</span>
                         <span class="block text-[11px] text-gray-500">تدفع للبائع عند الاستلام الشخصي، أو للمندوب عند التوصيل.</span>

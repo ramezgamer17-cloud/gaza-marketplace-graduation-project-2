@@ -113,7 +113,7 @@ class PaymentController extends Controller
     protected function authorizeOwner(Order $order): void
     {
         abort_unless($order->user_id === auth()->id(), 403);
-        abort_unless(app()->environment('local', 'testing'), 503, 'الدفع الإلكتروني غير متصل بمزوّد الدفع.');
+
         abort_if($order->status === Order::STATUS_CANCELLED, 409);
     }
 }
