@@ -18,7 +18,28 @@ use Livewire\WithFileUploads;
 
 class ChatWidget extends Component
 {
+    use EditsMessages;
     use WithFileUploads;
+
+    #[Locked]
+    public array $history = [];
+
+    #[Locked]
+    public ?int $firstMessage = null;
+
+    public function loadOlder(): void
+    {
+        $thread = $this->currentThread();
+        abort_unless($thread->hasParticipant(auth()->user()), 403);
+        if (! $this->firstMessage) {
+            return;
+        }
+        $end = $this->history[0]['from'] ?? $this->firstMessage;
+        $ids = $thread->messages()->where('id', '<', $end)->latest('id')->limit(30)->pluck('id');
+        if ($ids->isNotEmpty()) {
+            array_unshift($this->history, ['from' => $ids->last(), 'until' => $end]);
+        }
+    }
 
     public bool $embedded = false;
 
@@ -164,48 +185,11 @@ class ChatWidget extends Component
         }
 
         $this->cancelEdit();
+        $this->history = [];
+        $this->firstMessage = null;
         $this->activeConversationId = $conversation->id;
         $this->errorNotice = null;
         app(ChatService::class)->markAsRead($conversation, $user);
-    }
-
-    private function currentThread(): Conversation
-    {
-        abort_unless(auth()->check() && $this->activeConversationId, 403);
-
-        return Conversation::findOrFail($this->activeConversationId);
-    }
-
-    public function startEdit(int $messageId, ChatService $chat): void
-    {
-        $message = $chat->ownMessage($this->currentThread(), auth()->user(), $messageId);
-        $this->resetValidation('editedBody');
-        $this->editingMessageId = $message->id;
-        $this->editedBody = $message->body ?? '';
-    }
-
-    public function cancelEdit(): void
-    {
-        $this->reset('editingMessageId', 'editedBody');
-        $this->resetValidation('editedBody');
-    }
-
-    public function saveEdit(ChatService $chat): void
-    {
-        if ($this->editingMessageId === null) {
-            return;
-        }
-
-        $chat->editMessage($this->currentThread(), auth()->user(), $this->editingMessageId, $this->editedBody);
-        $this->cancelEdit();
-    }
-
-    public function deleteMessage(int $messageId, bool $imageOnly = false): void
-    {
-        app(ChatService::class)->deleteMessage($this->currentThread(), auth()->user(), $messageId, $imageOnly);
-        if ($this->editingMessageId === $messageId) {
-            $this->cancelEdit();
-        }
     }
 
     public function sendMessage(): void
@@ -318,11 +302,28 @@ class ChatWidget extends Component
             'participantTwo.deliveryProfile',
             'participantTwo.roles',
             'order.customer',
-            'messages' => fn ($query) => $query->orderBy('id'),
         ])->find($this->activeConversationId);
 
         if ($conversation && $conversation->hasParticipant(auth()->user())) {
             app(ChatService::class)->markAsRead($conversation, auth()->user());
+            $rows = $conversation->messages()->latest('id')->limit(30)->get()->reverse()->values();
+            $first = $rows->first()?->id;
+            if ($first && $this->history && $this->firstMessage && $first !== $this->firstMessage) {
+                if ($first > $this->firstMessage) {
+                    $this->history[] = ['from' => $this->firstMessage, 'until' => $first];
+                } else {
+                    while ($this->history && end($this->history)['from'] >= $first) {
+                        array_pop($this->history);
+                    }
+                    if ($this->history) {
+                        $this->history[array_key_last($this->history)]['until'] = $first;
+                    }
+                }
+            }
+            $this->firstMessage = $first;
+            $conversation->setRelation('messages', $rows);
+            $before = $this->history[0]['from'] ?? $first;
+            $conversation->hasEarlier = $before && $conversation->messages()->where('id', '<', $before)->exists();
 
             return $conversation;
         }

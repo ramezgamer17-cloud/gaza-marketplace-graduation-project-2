@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Notifications\CatalogUpdate;
+use App\Notifications\Restocked;
 use App\Services\MediaOptimizationService;
 use App\Support\Money;
 use App\Support\Slug;
@@ -56,6 +57,9 @@ class Product extends Model
     {
         static::created(fn (Product $product) => CatalogUpdate::publish($product, true));
         static::updated(function (Product $product) {
+            if ($product->wasChanged(['stock', 'is_active']) && ((int) $product->getOriginal('stock') === 0 || $product->wasChanged('is_active'))) {
+                Restocked::sendFor($product);
+            }
             if ($product->wasChanged(['price', 'is_active'])) {
                 CatalogUpdate::publish($product, $product->wasChanged('is_active'));
             }

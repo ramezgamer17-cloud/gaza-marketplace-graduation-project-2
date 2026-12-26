@@ -2,16 +2,19 @@
 
 namespace App\Filament\Concerns;
 
+use App\Filament\Delivery\Widgets\DriverDesk;
 use App\Models\DeliveryProfile;
 use App\Models\DeliveryZone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -77,6 +80,11 @@ abstract class BaseDeliveryProfileResource extends Resource
                     ->label('العنوان')
                     ->maxLength(255),
 
+                Toggle::make('phone_verified')->accepted(fn (Get $get) => $get('is_active') && static::profileType() === DeliveryProfile::TYPE_DRIVER)
+                    ->label('تحققت من رقم الجوال بالتواصل مع المندوب')->visible(fn () => auth()->user()->hasRole('admin')),
+                Select::make('destinations')->label('وجهات التسليم (فارغ للكل)')->multiple()->options(fn () => DeliveryZone::regions()->pluck('name', 'id')),
+                Select::make('availability')->label('حالة العمل')->options(DriverDesk::STATES + ['verify' => 'بانتظار التحقق من الرقم'])->default('available'),
+                TextInput::make('eta_minutes')->label('المدة بالدقائق')->numeric()->minValue(5)->maxValue(360)->default(30)->required(),
                 TextInput::make('vehicle_type')
                     ->label('نوع المركبة')
                     ->maxLength(30)
@@ -143,9 +151,11 @@ abstract class BaseDeliveryProfileResource extends Resource
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalHeading('اعتماد الحساب')
-                    ->modalDescription('سيصبح هذا الحساب قادرًا على استلام الطلبات.')
+                    ->modalDescription(fn (DeliveryProfile $record) => 'سيصبح الحساب قادراً على استلام الطلبات. الجوال '.($record->user?->phone ?: 'غير مسجّل'))
+                    ->schema(fn (DeliveryProfile $record) => $record->type === DeliveryProfile::TYPE_DRIVER
+                        ? [Checkbox::make('phone_verified')->label('تواصلت مع المندوب وتحققت من الجوال')->accepted()] : [])
                     ->visible(fn (DeliveryProfile $record) => ! $record->is_active)
-                    ->action(fn (DeliveryProfile $record) => $record->update(['is_active' => true])),
+                    ->action(fn (DeliveryProfile $record) => $record->update(['is_active' => true, 'phone_verified' => $record->type === DeliveryProfile::TYPE_DRIVER])),
 
                 Action::make('suspend')
                     ->label('تعليق')

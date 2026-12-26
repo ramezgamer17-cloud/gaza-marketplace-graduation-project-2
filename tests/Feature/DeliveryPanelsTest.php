@@ -7,6 +7,7 @@ use App\Models\DeliveryProfile;
 use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\User;
+use App\Support\RoleHome;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -69,6 +70,7 @@ class DeliveryPanelsTest extends TestCase
         $vendor = User::factory()->create();
 
         return Order::create(array_merge([
+            'payment_status' => 'paid',
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'subtotal' => 20,
@@ -202,8 +204,8 @@ class DeliveryPanelsTest extends TestCase
         [$manager] = $this->manager();
         [$pending] = $this->driver(active: false);
 
-        $this->assertSame('/delivery', \App\Support\RoleHome::url($driver->fresh()));
-        $this->assertSame('/company', \App\Support\RoleHome::url($manager->fresh()));
-        $this->assertSame('/pending', \App\Support\RoleHome::url($pending->fresh()));
+        $this->assertSame('/delivery', RoleHome::url($driver->fresh()));
+        $this->assertSame('/company', RoleHome::url($manager->fresh()));
+        $this->assertSame('/pending', RoleHome::url($pending->fresh()));
     }
 }

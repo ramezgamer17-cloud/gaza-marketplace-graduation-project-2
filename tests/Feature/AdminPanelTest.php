@@ -2,8 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\DeliveryDrivers\Pages\ListDeliveryDrivers;
+use App\Filament\Resources\Orders\Pages\EditOrder;
+use App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager;
+use App\Filament\Widgets\MarketplaceStats;
+use App\Filament\Widgets\OrdersChart;
+use App\Models\DeliveryProfile;
+use App\Models\DeliveryZone;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\SiteSetting;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -83,14 +95,14 @@ class AdminPanelTest extends TestCase
         $vendor = User::factory()->create();
         $customer = User::factory()->create();
 
-        $product = \App\Models\Product::create([
+        $product = Product::create([
             'user_id' => $vendor->id,
             'name' => 'شاورما دجاج',
             'price' => 15,
             'stock' => 10,
         ]);
 
-        $order = \App\Models\Order::create([
+        $order = Order::create([
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'subtotal' => 30,
@@ -114,10 +126,10 @@ class AdminPanelTest extends TestCase
             ->assertSuccessful()
             ->assertSee($order->order_number);
 
-        \Livewire\Livewire::actingAs($admin)
-            ->test(\App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager::class, [
+        Livewire::actingAs($admin)
+            ->test(ItemsRelationManager::class, [
                 'ownerRecord' => $order,
-                'pageClass' => \App\Filament\Resources\Orders\Pages\EditOrder::class,
+                'pageClass' => EditOrder::class,
             ])
             ->assertSuccessful()
             ->assertSee('شاورما دجاج')
@@ -142,19 +154,27 @@ class AdminPanelTest extends TestCase
     {
         $admin = $this->makeAdmin();
 
-        $driverUser = \App\Models\User::factory()->create();
-        $zone = \App\Models\DeliveryZone::create(['name' => 'الشمال', 'slug' => 'n-approve']);
+        $driverUser = User::factory()->create(['phone' => '0599876543']);
+        $zone = DeliveryZone::create(['name' => 'الشمال', 'slug' => 'n-approve']);
 
-        $profile = \App\Models\DeliveryProfile::create([
+        $profile = DeliveryProfile::create([
             'user_id' => $driverUser->id,
             'type' => 'driver',
             'zone_id' => $zone->id,
             'is_active' => false,
         ]);
 
-        \Livewire\Livewire::actingAs($admin)
-            ->test(\App\Filament\Resources\DeliveryDrivers\Pages\ListDeliveryDrivers::class)
-            ->callAction(\Filament\Actions\Testing\TestAction::make('approve')->table($profile));
+        Livewire::actingAs($admin)
+            ->test(ListDeliveryDrivers::class)
+            ->callAction(TestAction::make('approve')->table($profile), ['phone_verified' => false])
+            ->assertHasActionErrors(['phone_verified']);
+        $this->assertFalse($profile->fresh()->is_active);
+
+        Livewire::actingAs($admin)
+            ->test(ListDeliveryDrivers::class)
+            ->callAction(TestAction::make('approve')->table($profile), ['phone_verified' => true])
+            ->assertHasNoActionErrors();
+        $this->assertTrue($profile->fresh()->phone_verified);
 
         $this->assertTrue($profile->fresh()->is_active);
     }
@@ -162,7 +182,7 @@ class AdminPanelTest extends TestCase
     public function test_admin_can_edit_market_settings(): void
     {
         $admin = $this->makeAdmin();
-        $setting = \App\Models\SiteSetting::current();
+        $setting = SiteSetting::current();
 
         $this->actingAs($admin)
             ->get('/admin/site-settings/'.$setting->id.'/edit')
@@ -176,7 +196,7 @@ class AdminPanelTest extends TestCase
 
     public function test_home_page_uses_market_settings(): void
     {
-        \App\Models\SiteSetting::current()->update([
+        SiteSetting::current()->update([
             'hero_title' => 'عنوان مخصص للسوق',
             'hero_title_accent' => 'من الإعدادات',
         ]);
@@ -190,7 +210,7 @@ class AdminPanelTest extends TestCase
     public function test_admin_edit_page_has_a_back_button(): void
     {
         $admin = $this->makeAdmin();
-        $user = \App\Models\User::factory()->create();
+        $user = User::factory()->create();
 
         $this->actingAs($admin)
             ->get('/admin/users/'.$user->id.'/edit')
@@ -202,12 +222,12 @@ class AdminPanelTest extends TestCase
     {
         $admin = $this->makeAdmin();
 
-        \Livewire\Livewire::actingAs($admin)
-            ->test(\App\Filament\Widgets\MarketplaceStats::class)
+        Livewire::actingAs($admin)
+            ->test(MarketplaceStats::class)
             ->assertSuccessful();
 
-        \Livewire\Livewire::actingAs($admin)
-            ->test(\App\Filament\Widgets\OrdersChart::class)
+        Livewire::actingAs($admin)
+            ->test(OrdersChart::class)
             ->assertSuccessful();
     }
 }

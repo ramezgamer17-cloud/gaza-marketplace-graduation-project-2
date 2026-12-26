@@ -22,7 +22,7 @@ class OrderAlerts extends Component
         // Keep older notifications in the bell. A toast is only useful for recent work.
         $recent = $user->unreadNotifications()
             ->where('created_at', '>=', now()->subMinutes(2))
-            ->where(fn ($q) => $q->whereNotNull('data->catalog_id')
+            ->where(fn ($q) => $q->whereNotNull('data->catalog_id')->orWhereNotNull('data->dispatch_id')
                 ->orWhere(fn ($orders) => $orders->where('data->format', 'filament')->whereNotNull('data->order_id')))
             ->get()
             ->toBase()
@@ -42,10 +42,14 @@ class OrderAlerts extends Component
         $alerts = [];
         foreach ($pending->reverse() as $key => $notification) {
             $data = $notification->data;
-            if (isset($data['catalog_id'])) {
+            if (isset($data['dispatch_id']) && ! Order::whereKey($data['dispatch_id'])->where('user_id', $user->id)
+                ->where('delivery_user_id', $data['driver_id'] ?? 0)->whereIn('status', Order::DRIVER_BUSY_STATUSES)->exists()) {
+                continue;
+            }
+            if (isset($data['catalog_id']) || isset($data['dispatch_id'])) {
                 if (Cache::add($key, true, now()->addMinutes(3))) {
-                    $alerts[] = ['id' => $notification->id, 'order' => 'catalog-'.$data['catalog_id'],
-                        'title' => $data['title'], 'body' => $data['body'], 'url' => $data['url'], 'ready' => false, 'catalog' => true];
+                    $alerts[] = ['id' => $notification->id, 'order' => 'notice-'.$notification->id,
+                        'title' => $data['title'], 'body' => $data['body'], 'url' => $data['url'], 'ready' => false, 'catalog' => isset($data['catalog_id'])];
                 }
 
                 continue;

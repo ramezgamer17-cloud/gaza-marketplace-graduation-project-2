@@ -37,6 +37,7 @@ class ChatSystemTest extends TestCase
         $courier->assignRole('delivery');
 
         $order = Order::create([
+            'payment_status' => 'paid',
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'delivery_user_id' => $courier->id,

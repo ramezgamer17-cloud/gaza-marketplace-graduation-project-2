@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Services\DeliveryAssignment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
 class DeliveryProfile extends Model
@@ -13,6 +16,8 @@ class DeliveryProfile extends Model
 
     public const TYPE_MANAGER = 'manager';
 
+    protected $hidden = ['base_latitude', 'base_longitude'];
+
     protected $fillable = [
         'user_id',
         'company_id',
@@ -20,6 +25,8 @@ class DeliveryProfile extends Model
         'zone_id',
         'address',
         'vehicle_type',
+        'base_longitude', 'base_latitude',
+        'availability', 'eta_minutes', 'destinations', 'phone_verified', 'last_assignment_at',
         'is_active',
     ];
 
@@ -27,11 +34,18 @@ class DeliveryProfile extends Model
     {
         return [
             'is_active' => 'boolean',
+            'destinations' => 'array', 'phone_verified' => 'boolean', 'last_assignment_at' => 'datetime',
         ];
     }
 
     protected static function booted(): void
     {
+        static::saving(function (self $profile) {
+            if ($profile->phone_verified && ! $profile->user()->whereNotNull('phone')->where('phone', '!=', '')->exists()) {
+                throw ValidationException::withMessages(['phone_verified' => 'أضف رقم الجوال أولاً.']);
+            }
+        });
+
         static::saved(function (self $profile): void {
             $user = $profile->user;
             if (! $user) {
@@ -43,6 +57,11 @@ class DeliveryProfile extends Model
 
             if ($profile->is_active && ! $user->hasRole($roleName)) {
                 $user->assignRole($roleName);
+            }
+
+            if ($profile->type === self::TYPE_DRIVER && $profile->is_active && $profile->availability !== 'offline'
+                && ($profile->wasRecentlyCreated || $profile->wasChanged(['availability', 'is_active', 'company_id', 'zone_id', 'destinations', 'phone_verified', 'base_longitude', 'base_latitude']))) {
+                DB::afterCommit(fn () => app(DeliveryAssignment::class)->retryWaiting());
             }
         });
     }
@@ -82,6 +101,11 @@ class DeliveryProfile extends Model
             ->whereNotIn('user_id', $order?->rejected_delivery_driver_ids ?? [])
             ->with('user:id,name')
             ->get()->pluck('user.name', 'user_id');
+
+        if ($order) {
+            [$eligible] = app(DeliveryAssignment::class)->candidates($order);
+            $drivers = $drivers->only($eligible->pluck('user_id')->all());
+        }
 
         // Keep the current selection even if the company fell back to an independent driver.
         if ($order?->delivery_user_id && $order->delivery_company_id === $companyId && $order->deliveryUser) {

@@ -4,11 +4,18 @@ namespace App\Filament\Delivery\Resources\Orders\Pages;
 
 use App\Filament\Delivery\Resources\Orders\OrderResource;
 use App\Models\Order;
+use App\Services\Fulfilment;
 use App\Services\OrderStateMachine;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class EditOrder extends EditRecord
 {
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        return app(Fulfilment::class)->savePanel($record, $data, auth()->user(), 'delivery');
+    }
+
     protected static string $resource = OrderResource::class;
 
     protected function getHeaderActions(): array

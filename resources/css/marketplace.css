@@ -820,3 +820,13 @@ html.dark :is(.border-gray-100,.border-gray-200,.border-slate-200) { border-colo
 
 button:has([data-chat-badge]) {position:relative}
 [data-chat-badge]:not([hidden]) {position:absolute;top:0;right:0;display:grid;place-items:center;min-width:19px;height:19px;border-radius:99px;background:#c72034;color:white;padding:0 4px;font:700 11px Arial;box-shadow:0 0 0 2px #fff;direction:ltr;pointer-events:none}
+
+.account-summary :is(h1,p), .account-identity {overflow-wrap:anywhere;min-width:0;white-space:normal}
+@media(max-width:540px){
+    .account-identity {width:100%;flex-direction:column;align-items:center;text-align:center;gap:8px}
+    .account-identity > div {max-width:100%}
+    .account-identity .profile-avatar {width:86px;height:86px;margin-top:-43px}
+    .account-identity p {justify-content:center}
+    .account-summary > div {padding-inline:12px}
+    .account-summary .grid > * {min-width:0;padding-inline:3px}
+}

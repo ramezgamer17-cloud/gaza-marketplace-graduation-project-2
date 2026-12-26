@@ -56,6 +56,14 @@ export function initProductModal() {
             discount.classList.add('hidden');
         }
 
+        dialog.querySelector('[data-sold-notice]')?.remove()
+        if (data.sold==='1') {
+            const note=document.createElement('p')
+            note.textContent='نفدت الكمية'
+            note.dataset.soldNotice='1'
+            note.className='text-center text-sm text-red-500'
+            form.before(note)
+        }
         if (data.catalogOnly === '1') {
             form.classList.add('hidden');
             guestBox.classList.add('hidden');

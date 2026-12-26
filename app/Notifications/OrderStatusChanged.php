@@ -10,9 +10,7 @@ class OrderStatusChanged extends Notification
 {
     use Queueable;
 
-    public function __construct(public Order $order)
-    {
-    }
+    public function __construct(public Order $order) {}
 
     public function via(object $notifiable): array
     {
@@ -22,6 +20,13 @@ class OrderStatusChanged extends Notification
     public function toDatabase(object $notifiable): array
     {
         $label = Order::statusLabels()[$this->order->status] ?? $this->order->status;
+
+        if ($this->order->isPickup()) {
+            $label = match ($this->order->status) {
+                Order::STATUS_READY => 'الطلب جاهز، توجّه للمتجر وأبرز رمز الاستلام من صفحة التتبّع',
+                Order::STATUS_DELIVERED => 'تم الاستلام من المتجر',default => $label,
+            };
+        }
 
         return [
             'title' => 'تحديث على طلبك '.$this->order->order_number,

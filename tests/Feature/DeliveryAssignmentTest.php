@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\CartItem;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryProfile;
 use App\Models\DeliveryRate;
@@ -13,8 +12,10 @@ use App\Models\User;
 use App\Models\VendorProfile;
 use App\Notifications\OrderAssignedToCompany;
 use App\Notifications\OrderAssignedToDriver;
+use App\Services\DeliveryAssignment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DeliveryAssignmentTest extends TestCase
@@ -56,7 +57,7 @@ class DeliveryAssignmentTest extends TestCase
 
         $order = $this->orderWithZone($north);
 
-        $assigned = app(\App\Services\DeliveryAssignment::class)->assignCompany($order);
+        $assigned = app(DeliveryAssignment::class)->assignCompany($order);
 
         $this->assertNotNull($assigned);
         $this->assertSame($northCompany->id, $order->fresh()->delivery_company_id);
@@ -77,7 +78,7 @@ class DeliveryAssignmentTest extends TestCase
         ]);
 
         $order = $this->orderWithZone($north);
-        $assignment = app(\App\Services\DeliveryAssignment::class);
+        $assignment = app(DeliveryAssignment::class);
         $assignment->assignCompany($order);
         $assignment->notifyCompanyManager($order->fresh(['deliveryCompany.manager']));
 
@@ -139,7 +140,7 @@ class DeliveryAssignmentTest extends TestCase
             'customer_phone' => '0599000000',
             'delivery_zone_id' => $north->id,
             'shipping_address' => 'غزة - الشمال',
-            'payment_method' => 'jawwal_pay',
+            'payment_method' => 'cash_on_delivery',
         ]);
 
         $order = Order::firstOrFail();
@@ -161,7 +162,7 @@ class DeliveryAssignmentTest extends TestCase
 
         $order = $this->orderWithZone($north);
 
-        $assignment = app(\App\Services\DeliveryAssignment::class);
+        $assignment = app(DeliveryAssignment::class);
         $assigned = $assignment->dispatch($order);
 
         $this->assertTrue($assigned);
@@ -180,7 +181,7 @@ class DeliveryAssignmentTest extends TestCase
 
         $order = $this->orderWithZone($zone1);
 
-        $assignment = app(\App\Services\DeliveryAssignment::class);
+        $assignment = app(DeliveryAssignment::class);
         $assignment->dispatch($order);
 
         $this->assertSame($co1->id, $order->fresh()->delivery_company_id);
@@ -207,7 +208,7 @@ class DeliveryAssignmentTest extends TestCase
     {
         $north = $this->zone('الشمال', 'north-ajax');
         $manager = User::factory()->create();
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'delivery_manager', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'delivery_manager', 'guard_name' => 'web']);
         $manager->assignRole('delivery_manager');
 
         $company = DeliveryCompany::create([
@@ -243,7 +244,7 @@ class DeliveryAssignmentTest extends TestCase
     {
         $north = $this->zone('الشمال', 'north-driver-ajax');
         $driver = User::factory()->create();
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
         $driver->assignRole('delivery');
 
         DeliveryProfile::create([
@@ -280,7 +281,7 @@ class DeliveryAssignmentTest extends TestCase
 
         $driver1 = User::factory()->create();
         $driver2 = User::factory()->create();
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
         $driver1->assignRole('delivery');
         $driver2->assignRole('delivery');
 
@@ -306,7 +307,7 @@ class DeliveryAssignmentTest extends TestCase
             'delivery_user_id' => $driver1->id,
         ]);
 
-        $assignment = app(\App\Services\DeliveryAssignment::class);
+        $assignment = app(DeliveryAssignment::class);
         $assignment->rejectByDriver($order, $driver1, 'عطل بالدراجة');
 
         $fresh = $order->fresh();
@@ -340,7 +341,7 @@ class DeliveryAssignmentTest extends TestCase
             'delivery_user_id' => $drv1->id,
         ]);
 
-        $assignment = app(\App\Services\DeliveryAssignment::class);
+        $assignment = app(DeliveryAssignment::class);
         $assignment->rejectByCompany($order, $co1, 'لا قدرة تشغيلية');
 
         $fresh = $order->fresh();
@@ -353,7 +354,7 @@ class DeliveryAssignmentTest extends TestCase
     {
         $north = $this->zone('الشمال', 'north-closed');
         $manager = User::factory()->create();
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'delivery_manager', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'delivery_manager', 'guard_name' => 'web']);
         $manager->assignRole('delivery_manager');
 
         $company = DeliveryCompany::create([
@@ -377,13 +378,13 @@ class DeliveryAssignmentTest extends TestCase
 
     public function test_checkout_cascades_to_driver_when_no_company_in_zone(): void
     {
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
 
         $south = $this->zone('الجنوب', 'south-no-co');
         DeliveryRate::create(['customer_zone_id' => $south->id, 'vendor_zone_id' => $south->id, 'fee' => 5]);
 
         $driver = User::factory()->create();
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'delivery', 'guard_name' => 'web']);
         $driver->assignRole('delivery');
 
         DeliveryProfile::create([
@@ -404,7 +405,7 @@ class DeliveryAssignmentTest extends TestCase
             'is_active' => true,
         ]);
 
-        $product = \App\Models\Product::create([
+        $product = Product::create([
             'user_id' => $vendor->id,
             'name' => 'سلعة الجنوب',
             'price' => 20,
@@ -419,7 +420,7 @@ class DeliveryAssignmentTest extends TestCase
             'customer_phone' => '0599111111',
             'delivery_zone_id' => $south->id,
             'shipping_address' => 'رفح - تل السلطان',
-            'payment_method' => 'jawwal_pay',
+            'payment_method' => 'cash_on_delivery',
         ]);
 
         $order = Order::where('customer_phone', '0599111111')->firstOrFail();

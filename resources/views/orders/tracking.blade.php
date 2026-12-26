@@ -15,6 +15,11 @@
             'delivered' => ['label' => 'تم التوصيل', 'icon' => '🏠', 'hint' => 'وصل طلبك بنجاح'],
         ];
 
+        if ($order->isPickup()) {
+            $steps['ready_for_pickup']['hint']='الطلب جاهز، توجّه إلى المتجر لاستلامه';
+            unset($steps['assigned'],$steps['out_for_delivery']);
+            $steps['delivered']['label']='تم الاستلام من المتجر';
+        }
         $status = $order->status;
         $isCancelled = $status === 'cancelled';
         $isFailed = $status === 'delivery_failed';
@@ -23,6 +28,21 @@
         $currentIndex = $currentIndex === false ? 0 : $currentIndex;
     @endphp
 
+    @if($order->isPickup())
+        <div class="panel mb-4 p-4">استلام شخصي · {{ $order->vendor?->vendorProfile?->full_address }}
+            @if($order->status===\App\Models\Order::STATUS_PENDING && $order->payment_status==='unpaid')
+                <form method="post" action="{{ route('orders.cancel-pickup',$order) }}" onsubmit="return confirm('إلغاء الحجز وإعادة الكمية للمتجر؟')">@csrf
+                    <button class="text-red-600 underline">إلغاء حجز الاستلام</button>
+                </form>
+            @endif
+            @if(!$order->isTerminal() && $order->pickup_code)
+                <p>رمز الاستلام <b dir="ltr" class="text-xl tracking-widest">{{ $order->pickup_code }}</b> · أعطه للبائع عند الاستلام فقط.</p>
+            @endif
+        </div>
+    @elseif(!$order->delivery_user_id && !$order->isTerminal())
+
+        <p class="panel p-4">بانتظار مندوب متاح · {{ $order->waiting_reason }}</p>
+    @endif
     <div class="page-head">
         <div>
             <span class="eyebrow">تتبّع مباشر</span>
@@ -122,6 +142,7 @@
                         @endif
                         @if ($order->deliveryUser)
                             <p class="flex justify-between"><span class="text-gray-500">المندوب</span><strong class="text-ink">{{ $order->deliveryUser->name }}</strong></p>
+                            <p>المدة المتوقعة بعد الاستلام {{ $order->deliveryUser->deliveryProfile?->eta_minutes ?? 30 }} دقيقة</p>
                             @if ($order->deliveryUser->phone)
                                 <p class="flex justify-between"><span class="text-gray-500">جوال المندوب</span><a dir="ltr" href="tel:{{ $order->deliveryUser->phone }}" class="font-bold text-primary">{{ $order->deliveryUser->phone }}</a></p>
                             @endif
@@ -228,6 +249,10 @@
             if (!response.ok) return;
             const data = await response.json();
 
+            if (data.driver_id !== @js($order->delivery_user_id) || (@js($order->isPickup()) && data.status !== lastStatus)) {
+                location.reload()
+                return
+            }
             if (data.status !== lastStatus) {
                 lastStatus = data.status;
                 render(data);

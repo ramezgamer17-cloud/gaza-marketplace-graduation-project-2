@@ -6,6 +6,7 @@ use App\Filament\Vendor\Resources\Orders\Pages\EditOrder;
 use App\Filament\Vendor\Resources\Orders\Pages\ListOrders;
 use App\Filament\Vendor\Resources\Orders\RelationManagers\ItemsRelationManager;
 use App\Models\Order;
+use App\Services\Fulfilment;
 use App\Services\OrderStateMachine;
 use App\Support\Money;
 use BackedEnum;
@@ -13,6 +14,7 @@ use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -40,7 +42,7 @@ class OrderResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('vendor_id', auth()->id());
+        return parent::getEloquentQuery()->released()->where('vendor_id', auth()->id());
     }
 
     public static function getNavigationBadge(): ?string
@@ -96,6 +98,13 @@ class OrderResource extends Resource
         return $table
             ->defaultSort('created_at', 'desc')
             ->columns([
+                TextColumn::make('fulfilment')->label('الاستلام')->badge()->formatStateUsing(fn ($state) => match ($state) {
+                    'pickup' => 'استلام شخصي','express' => 'مستعجل',default => 'توصيل'
+                }),
+                TextColumn::make('payment_status')->label('الدفع')->badge()
+                    ->formatStateUsing(fn (string $state) => match ($state) {
+                        'paid' => 'مدفوع', 'refunded' => 'مسترد', default => 'لم يُحصّل',
+                    }),
                 TextColumn::make('order_number')
                     ->label('رقم الفاتورة')
                     ->searchable()
@@ -140,6 +149,10 @@ class OrderResource extends Resource
                     ->options(Order::statusLabels()),
             ])
             ->recordActions([
+                Action::make('confirmCollection')->label('تم تسليم الطلب للزبون')
+                    ->visible(fn (Order $record) => $record->isPickup() && $record->status === Order::STATUS_READY)
+                    ->schema([TextInput::make('code')->label('رمز الزبون بعد تحصيل المبلغ')->required()->rules(['digits:4'])])
+                    ->action(fn (Order $record, array $data) => app(Fulfilment::class)->collect($record, auth()->user(), $data['code'])),
                 Action::make('startPreparing')
                     ->label('بدء التحضير')
                     ->icon('heroicon-m-fire')
@@ -162,7 +175,7 @@ class OrderResource extends Resource
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalHeading('تجهيز الطلب للاستلام')
-                    ->modalDescription('سيتم تحويل الطلب إلى «جاهز للاستلام» وإرسال إشعار فوري للمندوب المتاح.')
+                    ->modalDescription(fn (Order $record) => $record->isPickup() ? 'سيُبلغ الزبون بأن طلبه جاهز للاستلام من المتجر.' : 'سيتم تحويل الطلب إلى «جاهز للاستلام» وإرسال إشعار فوري للمندوب المتاح.')
                     ->visible(fn (Order $record) => in_array($record->status, [
                         Order::STATUS_PENDING_CONFIRMATION,
                         Order::STATUS_CONFIRMED,
@@ -175,6 +188,11 @@ class OrderResource extends Resource
                             auth()->user()
                         );
 
+                        if ($updated->isPickup()) {
+                            Notification::make()->title('تم إبلاغ الزبون بجاهزية الطلب للاستلام')->success()->send();
+
+                            return;
+                        }
                         $driver = $updated->deliveryUser;
 
                         if ($driver) {

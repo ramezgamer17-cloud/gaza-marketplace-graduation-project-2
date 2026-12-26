@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\DeliveryRate;
 use App\Models\DeliveryZone;
 use App\Models\InventoryMovement;
 use App\Models\Product;
@@ -25,7 +26,7 @@ class VendorProcurementTest extends TestCase
     {
         Role::firstOrCreate(['name' => 'vendor', 'guard_name' => 'web']);
         $zone = DeliveryZone::create(['name' => 'غزة', 'slug' => 'gaza', 'sort_order' => 1]);
-        \App\Models\DeliveryRate::create(['customer_zone_id' => $zone->id, 'vendor_zone_id' => $zone->id, 'fee' => 5]);
+        DeliveryRate::create(['customer_zone_id' => $zone->id, 'vendor_zone_id' => $zone->id, 'fee' => 5]);
         $vendor = User::factory()->create();
         $vendor->assignRole('vendor');
         VendorProfile::create([
@@ -90,6 +91,7 @@ class VendorProcurementTest extends TestCase
         app(CartService::class)->add($customer, $product->fresh(), 2);
         $cart = $customer->cart()->firstOrFail();
         $orders = app(CheckoutService::class)->checkout($cart, [
+            'payment_method' => 'cash_on_delivery',
             'customer_name' => $customer->name,
             'customer_phone' => '0599123456',
             'shipping_address' => 'غزة',

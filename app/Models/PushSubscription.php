@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class PushSubscription extends Model
 {
@@ -34,7 +35,8 @@ class PushSubscription extends Model
     public static function eligible(User $user): bool
     {
         return $user->is_active && ($user->hasAnyRole(['vendor', 'delivery_manager', 'delivery'])
-            || $user->favorites()->exists() || StoreFavorite::where('user_id', $user->id)->exists());
+            || DB::table('stock_watches')->where('user_id', $user->id)->exists()
+            || $user->notifications()->whereNotNull('data->catalog_id')->exists() || $user->favorites()->exists() || StoreFavorite::where('user_id', $user->id)->exists());
     }
 
     public static function currentDevice(User $user): ?self

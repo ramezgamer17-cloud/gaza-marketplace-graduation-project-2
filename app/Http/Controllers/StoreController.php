@@ -48,13 +48,13 @@ class StoreController extends Controller
         $sections = $vendorProfile->user
             ->sections()
             ->where('is_active', true)
-            ->with(['products' => fn ($query) => $query->active()->where('user_id', $vendorProfile->user_id)->when(! $manage, fn ($q) => $q->inStock())->orderByDesc('is_featured')])
+            ->with(['products' => fn ($query) => $query->active()->where('user_id', $vendorProfile->user_id)->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END')->orderByDesc('is_featured')])
             ->orderBy('sort_order')
             ->get();
 
         $products = Product::query()
             ->active()
-            ->inStock()
+            ->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END')
             ->where('user_id', $vendorProfile->user_id)
             ->with('section')
             ->latest()

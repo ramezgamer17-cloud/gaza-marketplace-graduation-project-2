@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Events\OrderReadyForPickupEvent;
+use App\Notifications\CatalogUpdate;
 use App\Notifications\OrderAssignedToDriver;
 use App\Notifications\OrderStatusChanged;
+use App\Notifications\Restocked;
 use App\Services\DeliveryAssignment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Order extends Model
 {
@@ -50,8 +53,33 @@ class Order extends Model
         self::STATUS_READY, self::STATUS_ASSIGNED, self::STATUS_OUT_FOR_DELIVERY,
     ];
 
+    protected $hidden = ['pickup_code'];
+
+    public function awaitsPayment(): bool
+    {
+        return $this->payment_method === 'jawwal_pay' && $this->payment_status !== 'paid';
+    }
+
+    public function scopeAwaitingPayment(Builder $query): Builder
+    {
+        return $query->where('payment_method', 'jawwal_pay')->where('payment_status', 'unpaid')
+            ->whereIn('status', self::DRIVER_BUSY_STATUSES);
+    }
+
+    public function scopeReleased(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->where('payment_method', '!=', 'jawwal_pay')
+            ->orWhere('payment_status', 'paid'));
+    }
+
+    public function isPickup(): bool
+    {
+        return $this->fulfilment === 'pickup';
+    }
+
     protected $fillable = [
         'order_number',
+        'origin_zone_id', 'fulfilment', 'pickup_code', 'waiting_reason', 'express_fee',
         'user_id',
         'vendor_id',
         'delivery_user_id',
@@ -83,6 +111,7 @@ class Order extends Model
     {
         return [
             'subtotal' => 'decimal:2',
+            'pickup_code' => 'encrypted',
             'delivery_fee' => 'decimal:2',
             'total' => 'decimal:2',
             'rejected_delivery_company_ids' => 'array',
@@ -102,15 +131,65 @@ class Order extends Model
             $order->status ??= self::STATUS_PENDING_CONFIRMATION;
         });
 
+        static::updating(function (Order $order) {
+            if ($order->awaitsPayment() && ($order->isDirty(['delivery_user_id', 'delivery_company_id']) && ($order->delivery_user_id || $order->delivery_company_id)
+                || $order->isDirty('status') && $order->status !== self::STATUS_CANCELLED)) {
+                throw ValidationException::withMessages(['status' => 'الفاتورة بانتظار الدفع.']);
+            }
+            if ($order->isPickup() && $order->isDirty('status') && $order->status === self::STATUS_CANCELLED) {
+                if ($order->payment_status === 'paid') {
+                    throw ValidationException::withMessages(['status' => 'أعد المبلغ أولاً قبل إلغاء الطلب المدفوع.']);
+                }
+                $order->pickup_code = null;
+            }
+            if ($order->isPickup() && ($order->delivery_company_id || $order->delivery_user_id ||
+                in_array($order->status, [self::STATUS_ASSIGNED, self::STATUS_SHIPPED, self::STATUS_DELIVERY_FAILED], true) ||
+                ($order->isDirty('status') && (in_array($order->getOriginal('status'), [self::STATUS_CANCELLED, self::STATUS_DELIVERED], true)
+                    || ($order->status === self::STATUS_DELIVERED && $order->pickup_code !== null))))) {
+                throw ValidationException::withMessages(['status' => 'تحقق من رمز الاستلام لدى المتجر.']);
+            }
+        });
+
         static::updated(function (Order $order) {
+            if ($order->wasChanged(['delivery_user_id', 'delivery_company_id', 'waiting_reason'])) {
+                DB::table('dispatch_history')->insert(['order_id' => $order->id, 'driver_id' => $order->delivery_user_id,
+                    'company_id' => $order->delivery_company_id, 'actor_id' => auth()->id(), 'reason' => $order->waiting_reason ?: $order->delivery_rejection_reason, 'created_at' => now()]);
+            }
+            if (($order->isPickup() || $order->awaitsPayment()) && $order->wasChanged('status') && $order->status === self::STATUS_CANCELLED) {
+                foreach ($order->items as $item) {
+                    $product = Product::withTrashed()->lockForUpdate()->find($item->product_id);
+                    if (! $product) {
+                        continue;
+                    }
+                    $product->increment('stock', $item->quantity);
+                    if (! $order->awaitsPayment() || InventoryMovement::where('reference_type', self::class)
+                        ->where('reference_id', $order->id)->where('product_id', $product->id)
+                        ->where('type', InventoryMovement::TYPE_SALE)->exists()) {
+                        InventoryMovement::create(['vendor_id' => $order->vendor_id, 'product_id' => $product->id,
+                            'type' => InventoryMovement::TYPE_RETURN, 'quantity_change' => $item->quantity, 'balance_after' => $product->stock,
+                            'unit_cost' => $item->unit_cost ?? 0, 'total_cost' => $item->quantity * ($item->unit_cost ?? 0),
+                            'reference_type' => Order::class, 'reference_id' => $order->id, 'notes' => 'إلغاء حجز الطلب', 'created_by' => auth()->id() ?? $order->vendor_id]);
+                    }
+                    if (! $product->trashed()) {
+                        Restocked::sendFor($product);
+                    }
+                }
+            }
             if ($order->wasChanged('status') && $order->customer) {
                 $order->customer->notify(new OrderStatusChanged($order));
             }
 
-            if ($order->wasChanged('status') && $order->status === self::STATUS_READY) {
+            if ($order->wasChanged('status') && ! $order->isPickup() && $order->status === self::STATUS_READY) {
                 OrderReadyForPickupEvent::dispatch($order);
             } elseif ($order->wasChanged('delivery_user_id') && $order->delivery_user_id && ! $order->isTerminal()) {
                 $order->deliveryUser()->first()?->notify(new OrderAssignedToDriver($order));
+                $driver = $order->deliveryUser()->first();
+                if ($driver && $order->customer) {
+                    $order->customer->notify(new CatalogUpdate([
+                        'dispatch_id' => $order->id, 'driver_id' => $driver->id, 'title' => 'تعيين مندوب للطلب '.$order->order_number,
+                        'body' => $driver->name.' · '.$driver->phone, 'url' => route('orders.tracking', $order, false),
+                    ]));
+                }
             }
 
             // أرشفة محادثة التوصيل تلقائيًا بمجرد انتهاء التوصيل أو إلغاء الطلب

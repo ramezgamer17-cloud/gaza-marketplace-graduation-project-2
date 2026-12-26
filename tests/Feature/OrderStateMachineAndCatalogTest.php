@@ -41,6 +41,7 @@ class OrderStateMachineAndCatalogTest extends TestCase
         $customer->assignRole('customer');
 
         $order = Order::create([
+            'payment_status' => 'paid',
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'delivery_user_id' => $courier->id,
@@ -68,6 +69,7 @@ class OrderStateMachineAndCatalogTest extends TestCase
         $customer = User::factory()->create();
 
         $order = Order::create([
+            'payment_status' => 'paid',
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'delivery_user_id' => $courier->id,
@@ -111,6 +113,7 @@ class OrderStateMachineAndCatalogTest extends TestCase
         $customer = User::factory()->create();
 
         $order = Order::create([
+            'payment_status' => 'paid',
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'status' => Order::STATUS_PREPARING,

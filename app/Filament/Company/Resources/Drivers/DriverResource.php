@@ -3,7 +3,9 @@
 namespace App\Filament\Company\Resources\Drivers;
 
 use App\Filament\Company\Resources\Drivers\Pages\ListDrivers;
+use App\Filament\Delivery\Widgets\DriverDesk;
 use App\Models\DeliveryProfile;
+use App\Models\Order;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -51,6 +53,8 @@ class DriverResource extends Resource
                     ->badge()
                     ->placeholder('—'),
 
+                TextColumn::make('availability')->label('التوفر')->badge()->formatStateUsing(fn ($state, DeliveryProfile $record) => ! $record->is_active ? 'موقوف' : ($record->user->deliveryOrders()->whereIn('status', Order::DRIVER_BUSY_STATUSES)->exists() ? 'مشغول' : (DriverDesk::STATES[$state] ?? 'غير متاح'))),
+                TextColumn::make('eta_minutes')->label('المدة بالدقائق'),
                 TextColumn::make('vehicle_type')
                     ->label('المركبة')
                     ->placeholder('—'),

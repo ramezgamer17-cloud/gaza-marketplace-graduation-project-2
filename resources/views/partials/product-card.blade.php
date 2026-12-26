@@ -26,7 +26,7 @@
                 data-store="{{ $store?->store_name }}"
                 data-store-url="{{ $store ? route('stores.show', $store) : '' }}"
                 data-add-url="{{ route('cart.add', $product) }}"
-                data-catalog-only="{{ $catalogOnly ? '1' : '0' }}"
+                data-sold="{{ $product->stock < 1 ? '1' : '0' }}" data-catalog-only="{{ $catalogOnly || $product->stock < 1 ? '1' : '0' }}"
                 data-authed="{{ auth()->check() ? '1' : '0' }}">
 
             @if ($imageUrl)
@@ -70,7 +70,18 @@
                 @endif
             </div>
 
-            @if ($catalogOnly)
+            @if ($product->stock < 1)
+                <div class="grid gap-1 text-center text-xs">
+                    <button type="button" disabled class="rounded-lg bg-rose-100 px-2 py-2 font-bold text-rose-800">نفدت الكمية</button>
+                    @auth
+                        <form method="POST" action="{{ route('stock.watch',$product) }}">@csrf
+                            <button type="submit" class="font-bold text-primary">أبلغني عند التوفر</button>
+                        </form>
+                    @else
+                        <a href="{{ route('login') }}">تسجيل الدخول للتنبيه</a>
+                    @endauth
+                </div>
+            @elseif ($catalogOnly)
                 <a href="{{ $store ? route('stores.show', $store) : '#' }}" class="add-button catalog-link" style="text-decoration:none;background:#f1f5f9;color:#475569">
                     <span>عرض فقط</span>
                 </a>

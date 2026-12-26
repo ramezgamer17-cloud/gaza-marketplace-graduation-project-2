@@ -123,8 +123,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/checkout/fees', [CheckoutController::class, 'fees'])->name('checkout.fees');
     Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
 
+    Route::get('/my-bills/count', [OrderController::class, 'billCount'])->name('orders.bills.count');
+    Route::get('/my-bills', [OrderController::class, 'bills'])->name('orders.bills');
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{order}/cancel-pickup', [OrderController::class, 'cancelPickup'])->name('orders.cancel-pickup');
     Route::get('/orders/{order}/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
     Route::get('/orders/{order}/status', [OrderController::class, 'status'])->name('orders.status');
     Route::post('/orders/{order}/confirm-receipt', [OrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
@@ -135,6 +138,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/orders/{order}/pay/verify', [PaymentController::class, 'verify'])->name('payment.verify.submit');
 
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
+    Route::post('/watch/{product}', [FavoriteController::class, 'watch'])->middleware('throttle:30,1')->name('stock.watch');
     Route::post('/favorites/{product}', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 
     Route::post('/store/{vendorProfile:slug}/manage', StoreManagementController::class)->middleware('throttle:30,1')->name('stores.manage');

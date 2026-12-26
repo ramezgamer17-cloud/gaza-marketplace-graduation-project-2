@@ -3,13 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\DeliveryRate;
 use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\VendorProfile;
+use App\Notifications\NewOrderNotification;
+use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class CartAndCheckoutTest extends TestCase
@@ -35,7 +40,9 @@ class CartAndCheckoutTest extends TestCase
         foreach ($zones as $customer) {
             foreach ($zones as $vendor) {
                 $distance = abs($customer->sort_order - $vendor->sort_order);
-                $fee = match ($distance) { 0 => 5, 1 => 10, default => 15 };
+                $fee = match ($distance) {
+                    0 => 5, 1 => 10, default => 15
+                };
 
                 DeliveryRate::create([
                     'customer_zone_id' => $customer->id,
@@ -117,7 +124,7 @@ class CartAndCheckoutTest extends TestCase
 
         $this->actingAs($customer)->post(route('cart.add', $product), ['quantity' => 1]);
 
-        $item = \App\Models\CartItem::firstOrFail();
+        $item = CartItem::firstOrFail();
 
         $this->actingAs($customer)
             ->patchJson(route('cart.update', $item), ['quantity' => 3])
@@ -133,7 +140,7 @@ class CartAndCheckoutTest extends TestCase
         [, , $product] = $this->makeVendor('متجر', 10);
 
         $this->actingAs($customer)->post(route('cart.add', $product));
-        $item = \App\Models\CartItem::firstOrFail();
+        $item = CartItem::firstOrFail();
 
         $this->actingAs($customer)
             ->postJson(route('cart.remove', $item), ['_method' => 'DELETE'])
@@ -190,10 +197,29 @@ class CartAndCheckoutTest extends TestCase
             ->assertRedirectContains('/pay');
 
         $this->assertSame(2, Order::count());
+        [$first, $second] = Order::orderBy('id')->get()->all();
+        $this->get('/')->assertOk();
+        $this->get(route('orders.index'))->assertDontSee($first->order_number);
+        $this->get(route('orders.bills'))->assertSee($first->order_number)->assertSee($second->order_number)->assertSee('بانتظار الدفع');
+        $this->getJson(route('orders.bills.count'))->assertExactJson(['count' => 2]);
+        $this->assertNull($first->delivery_user_id);
+        $this->assertSame(0, $first->vendor->notifications()->count());
 
-        // كل متجر في الشمال، والزبون في الشمال → 5 لكل متجر
-        $this->assertDatabaseHas('orders', ['vendor_id' => $storeA->user_id, 'delivery_fee' => 5, 'total' => 35, 'delivery_zone_id' => $this->north->id]);
-        $this->assertDatabaseHas('orders', ['vendor_id' => $storeB->user_id, 'delivery_fee' => 5, 'total' => 24.5]);
+        $this->post(route('payment.send', $first), ['payment_phone' => '0597784541'])->assertRedirect();
+        $code = $first->refresh()->payment_code;
+        $this->post(route('payment.verify.submit', $first), ['code' => '0000'])->assertSessionHasErrors('code');
+        $this->assertSame(0, $first->vendor->notifications()->count());
+        $this->post(route('payment.verify.submit', $first), ['code' => $code])->assertRedirect(route('payment.show', $second));
+        $this->assertSame('paid', $first->fresh()->payment_status);
+        $this->assertSame('unpaid', $second->fresh()->payment_status);
+        $this->getJson(route('orders.bills.count'))->assertExactJson(['count' => 1]);
+        $this->assertSame(1, $first->vendor->notifications()->count());
+        $this->assertSame(0, $second->vendor->notifications()->count());
+        $this->get(route('orders.index'))->assertSee($first->order_number)->assertDontSee($second->order_number);
+
+        // كل متجر في الشمال، والزبون في الشمال → 3 لكل متجر بعد الخصم
+        $this->assertDatabaseHas('orders', ['vendor_id' => $storeA->user_id, 'delivery_fee' => 3, 'total' => 33, 'delivery_zone_id' => $this->north->id]);
+        $this->assertDatabaseHas('orders', ['vendor_id' => $storeB->user_id, 'delivery_fee' => 3, 'total' => 22.5]);
         $this->assertDatabaseCount('cart_items', 0);
 
         // خصم المخزون
@@ -217,10 +243,10 @@ class CartAndCheckoutTest extends TestCase
             [, , $product] = $this->makeVendor('متجر '.$raw, $raw);
             $this->assertEquals($unit, $product->selling_price);
             $this->actingAs($customer)->post(route('cart.add', $product));
-            $item = \App\Models\CartItem::where('product_id', $product->id)->firstOrFail();
+            $item = CartItem::where('product_id', $product->id)->firstOrFail();
             $this->patchJson(route('cart.update', $item), ['quantity' => $quantity])
                 ->assertOk()->assertJsonPath('item.line_total', $line)->assertJsonPath('store.subtotal', $line);
-            $this->get(route('cart.index'))->assertSee(\App\Support\Money::format($raw).' للوحدة');
+            $this->get(route('cart.index'))->assertSee(Money::format($raw).' للوحدة');
             $this->post(route('checkout.store'), $this->checkoutPayload())->assertRedirectContains('/pay');
             $this->assertDatabaseHas('order_items', ['product_id' => $product->id, 'unit_price' => $raw, 'total' => $line]);
             $this->assertDatabaseHas('orders', ['vendor_id' => $product->user_id, 'total' => $line + 5]);
@@ -324,9 +350,9 @@ class CartAndCheckoutTest extends TestCase
 
     public function test_admin_can_buy_and_receives_notifications(): void
     {
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
 
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
 
         $admin = User::factory()->create();
         $admin->assignRole('admin');
@@ -334,19 +360,19 @@ class CartAndCheckoutTest extends TestCase
         [$vendor, , $product] = $this->makeVendor('متجر الأدمن', 25);
 
         $this->actingAs($admin)->post(route('cart.add', $product));
-        $this->actingAs($admin)->post(route('checkout.store'), $this->checkoutPayload(['customer_name' => 'الأدمن']));
+        $this->actingAs($admin)->post(route('checkout.store'), $this->checkoutPayload(['customer_name' => 'الأدمن', 'payment_method' => 'cash_on_delivery']));
 
         $order = Order::firstOrFail();
         $this->assertSame($admin->id, $order->user_id);
 
-        \Illuminate\Support\Facades\Notification::assertSentTo(
+        Notification::assertSentTo(
             $admin,
-            \App\Notifications\NewOrderNotification::class
+            NewOrderNotification::class
         );
 
-        \Illuminate\Support\Facades\Notification::assertSentTo(
+        Notification::assertSentTo(
             $vendor,
-            \App\Notifications\NewOrderNotification::class
+            NewOrderNotification::class
         );
     }
 
@@ -385,7 +411,7 @@ class CartAndCheckoutTest extends TestCase
 
         $this->actingAs($customer)->post(route('cart.add', $product));
 
-        $item = \App\Models\CartItem::firstOrFail();
+        $item = CartItem::firstOrFail();
 
         $this->actingAs($customer)
             ->post(route('cart.remove.post', $item))

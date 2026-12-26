@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\DeliveryAssignment;
 use App\Support\Slug;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Role;
 
 class DeliveryCompany extends Model
 {
@@ -16,6 +19,7 @@ class DeliveryCompany extends Model
         'email',
         'address',
         'zone_id',
+        'pickup_zones', 'destinations', 'shift_start', 'shift_end',
         'logo',
         'manager_id',
         'is_active',
@@ -23,11 +27,18 @@ class DeliveryCompany extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['pickup_zones' => 'array', 'destinations' => 'array', 'is_active' => 'boolean'];
     }
 
     protected static function booted(): void
     {
+        static::saved(function (self $company) {
+            if (! $company->is_active && $company->wasRecentlyCreated) {
+                return;
+            }
+            DB::afterCommit(fn () => app(DeliveryAssignment::class)->retryWaiting());
+        });
+
         static::saved(function (DeliveryCompany $company) {
             if (! $company->manager_id) {
                 return;
@@ -39,7 +50,7 @@ class DeliveryCompany extends Model
                 return;
             }
 
-            $role = \Spatie\Permission\Models\Role::firstOrCreate([
+            $role = Role::firstOrCreate([
                 'name' => 'delivery_manager',
                 'guard_name' => 'web',
             ]);

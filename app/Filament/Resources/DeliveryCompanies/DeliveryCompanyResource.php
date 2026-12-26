@@ -6,6 +6,7 @@ use App\Filament\Forms\MediaUpload;
 use App\Filament\Resources\DeliveryCompanies\Pages\CreateDeliveryCompany;
 use App\Filament\Resources\DeliveryCompanies\Pages\EditDeliveryCompany;
 use App\Filament\Resources\DeliveryCompanies\Pages\ListDeliveryCompanies;
+use App\Filament\Resources\DeliveryCompanies\RelationManagers\DriversRelationManager;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryZone;
 use App\Models\User;
@@ -16,6 +17,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -79,6 +81,10 @@ class DeliveryCompanyResource extends Resource
                     ->options(fn () => DeliveryZone::query()->regions()->pluck('name', 'id'))
                     ->searchable(),
 
+                Select::make('pickup_zones')->multiple()->label('مناطق استلام إضافية')->options(fn () => DeliveryZone::regions()->pluck('name', 'id')),
+                Select::make('destinations')->multiple()->label('وجهات التسليم (فارغ للكل)')->options(fn () => DeliveryZone::regions()->pluck('name', 'id')),
+                TimePicker::make('shift_start')->seconds(false)->label('بدء الدوام')->requiredWith('shift_end'),
+                TimePicker::make('shift_end')->seconds(false)->label('نهاية الدوام')->requiredWith('shift_start'),
                 TextInput::make('address')
                     ->label('العنوان')
                     ->maxLength(255)
@@ -170,7 +176,7 @@ class DeliveryCompanyResource extends Resource
     public static function getRelations(): array
     {
         return [
-            \App\Filament\Resources\DeliveryCompanies\RelationManagers\DriversRelationManager::class,
+            DriversRelationManager::class,
         ];
     }
 

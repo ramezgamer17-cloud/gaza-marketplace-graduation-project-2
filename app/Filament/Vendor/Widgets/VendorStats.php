@@ -5,6 +5,7 @@ namespace App\Filament\Vendor\Widgets;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\VendorPurchase;
+use App\Support\Money;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -22,7 +23,7 @@ class VendorStats extends StatsOverviewWidget
         $vendorId = auth()->id();
 
         $products = Product::where('user_id', $vendorId);
-        $orders = Order::where('vendor_id', $vendorId);
+        $orders = Order::released()->where('vendor_id', $vendorId);
 
         $sales = (float) (clone $orders)
             ->whereIn('status', [Order::STATUS_DELIVERED, Order::STATUS_OUT_FOR_DELIVERY])
@@ -52,8 +53,8 @@ class VendorStats extends StatsOverviewWidget
                 ->descriptionIcon('heroicon-m-bell-alert')
                 ->color($pending > 0 ? 'warning' : 'gray'),
 
-            Stat::make('مبيعاتي', \App\Support\Money::format($sales))
-                ->description('قيمة المخزون: ' . \App\Support\Money::format($inventoryValue) . ' · مشتريات قيد الاستلام: ' . $openPurchases)
+            Stat::make('مبيعاتي', Money::format($sales))
+                ->description('قيمة المخزون: '.Money::format($inventoryValue).' · مشتريات قيد الاستلام: '.$openPurchases)
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->color('info'),
         ];

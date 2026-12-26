@@ -23,6 +23,7 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.'], 422);
             }
+
             return back()->withErrors(['error' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.']);
         }
 
@@ -33,10 +34,11 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'غير مصرح لك بقبول هذا الطلب.'], 403);
             }
+
             return back()->withErrors(['error' => 'غير مصرح لك بقبول هذا الطلب.']);
         }
 
-        $this->assignment->acceptByCompany($order, $company);
+        abort_unless($this->assignment->acceptByCompany($order, $company), 409, 'تغير الإسناد أو حالة الطلب، حدّث الصفحة.');
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -60,6 +62,7 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.'], 422);
             }
+
             return back()->withErrors(['error' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.']);
         }
 
@@ -70,11 +73,12 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'غير مصرح لك برفض هذا الطلب.'], 403);
             }
+
             return back()->withErrors(['error' => 'غير مصرح لك برفض هذا الطلب.']);
         }
 
         $reason = $request->input('reason', 'اعتذار عن الاستلام');
-        $this->assignment->rejectByCompany($order, $company, $reason);
+        abort_unless($this->assignment->rejectByCompany($order, $company, $reason), 409, 'تغير الإسناد أو حالة الطلب، حدّث الصفحة.');
         $fresh = $order->fresh(['deliveryCompany', 'deliveryUser']);
 
         if ($request->wantsJson()) {
@@ -99,6 +103,7 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.'], 422);
             }
+
             return back()->withErrors(['error' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.']);
         }
 
@@ -108,10 +113,11 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'هذا الطلب غير مسند إليك.'], 403);
             }
+
             return back()->withErrors(['error' => 'هذا الطلب غير مسند إليك.']);
         }
 
-        $this->assignment->acceptByDriver($order, $user);
+        abort_unless($this->assignment->acceptByDriver($order, $user), 409, 'تغير الإسناد أو حالة الطلب، حدّث الصفحة.');
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -135,6 +141,7 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.'], 422);
             }
+
             return back()->withErrors(['error' => 'لا يمكن تعديل حالة طلب مكتمل أو ملغي.']);
         }
 
@@ -144,11 +151,12 @@ class DeliveryActionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'هذا الطلب غير مسند إليك.'], 403);
             }
+
             return back()->withErrors(['error' => 'هذا الطلب غير مسند إليك.']);
         }
 
         $reason = $request->input('reason', 'المندوب غير متاح حاليًا');
-        $this->assignment->rejectByDriver($order, $user, $reason);
+        abort_unless($this->assignment->rejectByDriver($order, $user, $reason), 409, 'تغير الإسناد أو حالة الطلب، حدّث الصفحة.');
         $fresh = $order->fresh(['deliveryCompany', 'deliveryUser']);
 
         if ($request->wantsJson()) {

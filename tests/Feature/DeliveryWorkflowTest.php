@@ -96,7 +96,7 @@ class DeliveryWorkflowTest extends TestCase
         $this->actingAs(User::factory()->create())->post(route('cart.add', $product));
         $this->post(route('checkout.store'), [
             'customer_name' => 'زبون', 'customer_phone' => '0599000000', 'delivery_zone_id' => $this->north->id,
-            'shipping_address' => 'غزة - الشمال', 'payment_method' => 'jawwal_pay',
+            'shipping_address' => 'غزة - الشمال', 'payment_method' => 'cash_on_delivery',
         ])->assertSessionHasNoErrors();
         $order = Order::sole();
         $this->assertSame($driver->id, $order->delivery_user_id);

@@ -112,6 +112,7 @@ stateDiagram-v2
     pending_confirmation --> confirmed
     confirmed --> preparing
     preparing --> ready_for_pickup : vendor marks prepared
+    ready_for_pickup --> delivered : vendor verifies personal pickup code
     ready_for_pickup --> assigned : driver accepts
     ready_for_pickup --> out_for_delivery : driver starts
     assigned --> out_for_delivery
@@ -119,7 +120,7 @@ stateDiagram-v2
 ```
 
 ### Delivery assignment rules
-1. At checkout, notify the vendor and select the least busy active company in the delivery zone, with fallback to nearby zones.
+1. Snapshot the store origin at checkout. DeliveryAssignment ranks eligible companies and drivers by route, availability, pickup area and optional distance. Express requires a confirmed fee. Personal pickup bypasses dispatch. Independent drivers can pass an en-route order at an adjacent-region meeting point through DeliveryHandoffs. Accepted handoffs accumulate fee shares, reported after delivery. See [delivery case study](DELIVERY_CASE_STUDY.md).
 2. Reserve one active driver per order, preferring company drivers over independents. A driver with a pending, confirmed, preparing, ready, assigned or en-route order is busy. Notify the manager and tell the reserved driver to wait for the store.
 3. On a change to `ready_for_pickup`, `Order` dispatches `OrderReadyForPickupEvent`. The discovered listener notifies the reserved driver or retries assignment. Only the selected driver gets pickup instructions. The manager receives a readiness update.
 4. When a driver finishes or releases a task, `DeliveryAssignment::offerNextOrder` retries eligible unassigned orders after commit. Ready orders take priority over preparation and pending orders. Skip previous rejections.

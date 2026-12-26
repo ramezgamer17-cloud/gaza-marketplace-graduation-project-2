@@ -3,6 +3,8 @@
 namespace App\Filament\Delivery\Widgets;
 
 use App\Models\Order;
+use App\Services\DeliveryHandoffs;
+use App\Support\Money;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -12,7 +14,7 @@ class DriverStats extends StatsOverviewWidget
 
     protected function getColumns(): int
     {
-        return 4;
+        return 3;
     }
 
     protected function getStats(): array
@@ -24,7 +26,11 @@ class DriverStats extends StatsOverviewWidget
         $delivered = (clone $orders)->where('status', Order::STATUS_DELIVERED)->count();
         $pending = (clone $orders)->whereIn('status', [Order::STATUS_READY_FOR_PICKUP, Order::STATUS_ASSIGNED])->count();
 
+        $fees = app(DeliveryHandoffs::class)->dailyShare(auth()->id());
+
         return [
+            Stat::make('رسوم التوصيل اليوم', Money::format($fees))
+                ->description('إجمالي الرسوم قبل تسوية مستحقات الشركة')->color('success'),
             Stat::make('طلبات اليوم', (string) $today)
                 ->description('جديدة: '.$pending)
                 ->descriptionIcon('heroicon-m-inbox')

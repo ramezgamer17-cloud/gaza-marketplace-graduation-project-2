@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Services\CheckoutService;
+use App\Services\ProcurementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class PaymentController extends Controller
@@ -19,6 +22,7 @@ class PaymentController extends Controller
     public function sendCode(Request $request, Order $order): RedirectResponse
     {
         $this->authorizeOwner($order);
+        abort_unless($order->awaitsPayment(), 409);
 
         $validated = $request->validate([
             'payment_phone' => ['required', 'regex:/^05\d{8}$/'],
@@ -61,11 +65,20 @@ class PaymentController extends Controller
             return back()->withErrors(['code' => 'رمز التحقق غير صحيح.']);
         }
 
-        $order->update([
-            'payment_status' => 'paid',
-            'status' => Order::STATUS_CONFIRMED,
-            'payment_reference' => 'JPAY-'.$order->order_number,
-        ]);
+        DB::transaction(function () use ($order, $validated) {
+            $locked = Order::lockForUpdate()->findOrFail($order->id);
+            abort_if($locked->isTerminal() || ! $locked->awaitsPayment() || $locked->payment_code !== $validated['code'], 409);
+            $locked->update([
+                'payment_status' => 'paid',
+                'status' => $locked->status === Order::STATUS_PENDING ? Order::STATUS_CONFIRMED : $locked->status,
+                'payment_reference' => 'JPAY-'.$locked->order_number,
+                'payment_code' => null,
+            ]);
+            foreach ($locked->items as $item) {
+                app(ProcurementService::class)->recordSaleMovement($locked, $item);
+            }
+            app(CheckoutService::class)->releaseOrder($locked);
+        }, 3);
 
         // إن كانت هناك فواتير أخرى من نفس الطلب، انتقل لدفعها
         $pendingIds = collect($request->session()->get('checkout_orders', []))
@@ -73,8 +86,10 @@ class PaymentController extends Controller
             ->values();
 
         $next = Order::query()
+            ->where('user_id', $order->user_id)
             ->whereIn('id', $pendingIds)
             ->where('payment_method', 'jawwal_pay')
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->where('payment_status', '!=', 'paid')
             ->orderBy('id')
             ->first();
@@ -98,5 +113,7 @@ class PaymentController extends Controller
     protected function authorizeOwner(Order $order): void
     {
         abort_unless($order->user_id === auth()->id(), 403);
+        abort_unless(app()->environment('local', 'testing'), 503, 'الدفع الإلكتروني غير متصل بمزوّد الدفع.');
+        abort_if($order->status === Order::STATUS_CANCELLED, 409);
     }
 }

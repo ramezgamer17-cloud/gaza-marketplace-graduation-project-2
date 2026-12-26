@@ -39,18 +39,12 @@ class OrderResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('delivery_user_id', auth()->id());
+        return parent::getEloquentQuery()->released()->where('delivery_user_id', auth()->id());
     }
 
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getEloquentQuery()
-            ->whereIn('status', [
-                Order::STATUS_READY_FOR_PICKUP,
-                Order::STATUS_ASSIGNED,
-                Order::STATUS_OUT_FOR_DELIVERY,
-            ])
-            ->count();
+        $count = static::getEloquentQuery()->whereIn('status', Order::DRIVER_BUSY_STATUSES)->count();
 
         return $count > 0 ? (string) $count : null;
     }

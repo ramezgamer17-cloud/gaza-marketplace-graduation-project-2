@@ -30,10 +30,10 @@
     </div>
 
     {{-- بطاقة الحساب (زجاجية شفافة فوق الغلاف) --}}
-    <section class="glass-card relative z-10 -mt-10 mb-5 rounded-3xl">
+    <section class="account-summary glass-card relative z-10 -mt-10 mb-5 rounded-3xl">
         <div class="px-5 pb-5">
             <div class="flex flex-wrap items-end justify-between gap-3">
-                <div class="flex items-end gap-4">
+                <div class="account-identity flex min-w-0 max-w-full items-end gap-4">
                     <span class="profile-avatar -mt-16 block size-28 shrink-0 bg-primary text-2xl font-extrabold text-white {{ $user->avatar ? 'cursor-zoom-in' : '' }}"
                           @if ($user->avatar) data-avatar="{{ Storage::disk('public')->url($user->avatar) }}" @endif>
                         @if ($user->avatar)
@@ -44,7 +44,7 @@
                     </span>
 
                     <div class="min-w-0 pb-1">
-                        <h1 class="truncate text-lg font-extrabold text-ink">{{ $user->name }}</h1>
+                        <h1 class=" text-lg font-extrabold text-ink">{{ $user->name }}</h1>
                         <p class="mt-0.5 text-xs text-gray-500" dir="ltr">{{ $user->email }}</p>
                         <p class="mt-1 flex flex-wrap gap-1 text-[10px] font-bold">
                             @foreach ($user->getRoleNames() as $role)

@@ -71,22 +71,36 @@
             <section class="panel p-5">
                 <h2 class="mb-3 text-sm font-extrabold">طريقة الدفع</h2>
 
+                @if(app()->environment('local', 'testing'))
                 <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-3">
-                    <input type="radio" name="payment_method" value="jawwal_pay" checked class="size-4 text-primary focus:ring-primary">
+                    <input type="radio" name="payment_method" value="jawwal_pay" @checked(old('payment_method', 'jawwal_pay') === 'jawwal_pay') class="size-4 text-primary focus:ring-primary">
                     <span class="flex-1">
                         <span class="block text-sm font-bold text-ink">جوال بي (Jawwal Pay)</span>
-                        <span class="block text-[11px] text-gray-500">سداد إلكتروني آمن عبر محفظتك.</span>
+                        <span class="block text-[11px] text-gray-500">محاكاة للدفع على السيرفر المحلي.</span>
                     </span>
                     <span class="rounded-lg bg-primary px-2 py-1 text-[10px] font-bold text-white">موصى به</span>
                 </label>
 
+                @endif
+                @error('payment_method')<p role="alert">{{ $message }}</p>@enderror
                 <label class="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 px-3 py-3">
-                    <input type="radio" name="payment_method" value="cash_on_delivery" class="size-4 text-primary focus:ring-primary">
+                    <input type="radio" name="payment_method" value="cash_on_delivery" @checked(!app()->environment('local', 'testing') || old('payment_method') === 'cash_on_delivery') class="size-4 text-primary focus:ring-primary">
                     <span class="flex-1">
                         <span class="block text-sm font-bold text-ink">الدفع عند الاستلام</span>
-                        <span class="block text-[11px] text-gray-500">تدفع للمندوب عند وصول الطلب.</span>
+                        <span class="block text-[11px] text-gray-500">تدفع للبائع عند الاستلام الشخصي، أو للمندوب عند التوصيل.</span>
                     </span>
                 </label>
+            </section>
+            <section class="panel space-y-3 p-5">
+                    <label class="block text-sm font-bold">طريقة الاستلام
+                        <select id="fulfilment" name="fulfilment" class="mt-2 w-full rounded-xl border p-3">
+                            <option value="delivery">توصيل عادي · انتظار مندوب متاح</option>
+                            <option value="pickup" @selected(old('fulfilment')==='pickup')>سأستلم بنفسي من المتجر · مجاناً</option>
+                            <option value="express" @selected(old('fulfilment')==='express')>مستعجل · بديل عند انشغال مناديب منطقة المتجر</option>
+                        </select>
+                    </label>
+                    <input type="hidden" name="approved_fee" id="approved_fee">
+                    <p id="fulfilment-note" class="text-sm" role="status"></p>
             </section>
         </div>
 
@@ -164,16 +178,32 @@
 
             const money = (value) => Number(value).toFixed(2) + ' شيكل';
 
+            const mode = document.querySelector('#fulfilment')
+            const note = document.querySelector('#fulfilment-note')
+            const submit = mode.form.querySelector('[type=submit]')
+            let seq=0
             const refresh = async () => {
-                if (!zoneSelect.value) return;
+                const token=++seq
+                const pickup = mode.value === 'pickup'
+                for (const el of [zoneSelect,document.querySelector('#shipping_address')]) {
+                    el.disabled=pickup
+                    el.parentElement.hidden=pickup
+                }
+                submit.disabled=true
+                note.textContent=pickup?'سيُحجز الطلب في المتجر. أعطِ رمز الاستلام للبائع عند الاستلام فقط.':'اختر المنطقة لعرض التكلفة.'
+                if (!pickup && !zoneSelect.value) return;
 
                 try {
-                    const response = await fetch('{{ route('checkout.fees') }}?zone_id=' + encodeURIComponent(zoneSelect.value), {
+                    const response = await fetch('{{ route('checkout.fees') }}?zone_id=' + encodeURIComponent(zoneSelect.value)+'&fulfilment='+mode.value, {
                         headers: { 'Accept': 'application/json' },
                     });
 
-                    if (!response.ok) return;
+                    if (!response.ok) throw Error();
                     const data = await response.json();
+                    if (token!==seq) return
+                    submit.disabled=data.has_missing
+                    document.querySelector('#approved_fee').value=data.delivery_total
+                    if (!pickup) note.textContent=data.has_missing ? 'الخيار غير متاح حالياً، جرّب التوصيل العادي أو الاستلام الشخصي.' : (mode.value==='express' ? 'تشمل التكلفة تعرفة وصول المندوب للمتجر. الإجمالي للتوصيل ' : 'رسوم التوصيل ')+money(data.delivery_total)
 
                     data.rows.forEach((row) => {
                         const feeEl = document.querySelector('[data-fee="' + row.vendor_id + '"]');
@@ -184,12 +214,12 @@
                     document.querySelector('[data-delivery-total]').textContent = money(data.delivery_total);
                     document.querySelector('[data-grand-total]').textContent = money(data.grand_total);
                 } catch (e) {
-                    // تجاهل أخطاء الشبكة؛ تبقى القيم المحسوبة على الخادم عند الإرسال
+                    if(token===seq) note.textContent='تعذّر حساب الرسوم. أعد اختيار الطريقة.'
                 }
             };
 
             zoneSelect.addEventListener('change', refresh);
-            if (zoneSelect.value) refresh();
+            mode.addEventListener('change',refresh); refresh();
 
             // حفظ بيانات النموذج محليًا حتى لا يضيع ما أدخله المستخدم عند الرجوع
             const fields = ['customer_name', 'customer_phone', 'delivery_zone_id', 'shipping_address', 'notes'];

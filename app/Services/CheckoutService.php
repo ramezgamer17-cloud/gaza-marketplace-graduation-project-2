@@ -34,13 +34,22 @@ class CheckoutService
 
         $customerZoneId = (int) ($data['delivery_zone_id'] ?? 0);
 
-        if (! $customerZoneId) {
+        $mode = $data['fulfilment'] ?? 'delivery';
+        if ($mode !== 'pickup' && ! $customerZoneId) {
             throw new RuntimeException('اختر منطقة التوصيل أولًا.');
         }
 
-        $fees = app(DeliveryFeeCalculator::class)->feesForGroups($groups, $customerZoneId);
+        $fees = app(DeliveryFeeCalculator::class)->quote($groups, $customerZoneId, $mode);
+        if ($mode === 'express' && (in_array(null, $fees, true) || ! isset($data['approved_fee']) || abs(array_sum($fees) - (float) $data['approved_fee']) > 0.001)) {
+            throw new RuntimeException('تغيّر توفر التوصيل المستعجل أو سعره. راجع التكلفة أو اختر التوصيل العادي.');
+        }
 
-        $orders = DB::transaction(function () use ($groups, $data, $customerId, $cartId, $customerZoneId, $fees) {
+        $orders = DB::transaction(function () use ($groups, $data, $customerId, $cartId, $customerZoneId, $fees, $mode) {
+            $snapshot = $groups->flatMap(fn ($group) => $group->items)->pluck('quantity', 'id')->sortKeys()->all();
+            $locked = CartItem::where('cart_id', $cartId)->orderBy('id')->lockForUpdate()->get()->pluck('quantity', 'id')->all();
+            if (! $locked || $locked != $snapshot) {
+                throw new RuntimeException('تغيّرت السلة، راجع الكميات ثم حاول مجدداً.');
+            }
             $orders = collect();
 
             foreach ($groups as $group) {
@@ -64,7 +73,11 @@ class CheckoutService
                 $order = Order::create([
                     'user_id' => $customerId,
                     'vendor_id' => $group->vendor->id,
-                    'delivery_zone_id' => $customerZoneId,
+                    'delivery_zone_id' => $customerZoneId ?: null,
+                    'origin_zone_id' => $vendorProfile?->zone_id,
+                    'fulfilment' => $mode,
+                    'pickup_code' => $mode === 'pickup' ? (string) random_int(1000, 9999) : null,
+                    'express_fee' => $mode === 'express' ? $fee - app(DeliveryFeeCalculator::class)->fee($customerZoneId, $vendorProfile?->zone_id) : 0,
                     'status' => Order::STATUS_PENDING,
                     'payment_method' => $data['payment_method'] ?? 'jawwal_pay',
                     'payment_status' => 'unpaid',
@@ -73,7 +86,7 @@ class CheckoutService
                     'total' => $group->subtotal + $fee,
                     'customer_name' => $data['customer_name'],
                     'customer_phone' => $data['customer_phone'],
-                    'shipping_address' => $data['shipping_address'],
+                    'shipping_address' => $mode === 'pickup' ? 'استلام شخصي من المتجر' : $data['shipping_address'],
                     'notes' => $data['notes'] ?? null,
                 ]);
 
@@ -87,11 +100,23 @@ class CheckoutService
                         'total' => $item->line_total,
                     ]);
 
-                    Product::whereKey($item->product_id)->decrement('stock', $item->quantity);
+                    if (! Product::whereKey($item->product_id)->where('is_active', true)->where('stock', '>=', $item->quantity)->decrement('stock', $item->quantity)) {
+                        throw new RuntimeException('تغير المخزون، راجع كميات السلة.');
+                    }
 
-                    app(ProcurementService::class)->recordSaleMovement($order, $orderItem);
+                    if (! $order->awaitsPayment()) {
+                        app(ProcurementService::class)->recordSaleMovement($order, $orderItem);
+                    }
                 }
 
+                if ($mode === 'express' && ! $order->awaitsPayment()) {
+                    $driver = app(DeliveryAssignment::class)->assignDriver($order);
+                    $profile = $driver?->deliveryProfile;
+                    if (! $profile || ($profile->zone_id != $customerZoneId && $profile->zone?->parent_id != $customerZoneId && ($profile->zone_id || $profile->company?->zone_id != $customerZoneId))) {
+                        throw new RuntimeException('لم يعد المندوب المستعجل متاحاً، لم يتم حجز الطلب.');
+                    }
+                    $order->refresh();
+                }
                 $orders->push($order);
             }
 
@@ -100,23 +125,23 @@ class CheckoutService
             return $orders;
         });
 
-        $this->notifyAboutOrders($orders);
-        $this->assignDeliveryCompanies($orders);
+        foreach ($orders as $order) {
+            if (! $order->awaitsPayment()) {
+                $this->releaseOrder($order);
+            }
+        }
 
         return $orders;
     }
 
-    /**
-     * إسناد كل طلب لشركة التوصيل أو مندوب مستقل حسب الأولوية والتعاقب، وإشعار المعنيين.
-     *
-     * @param  Collection<int, Order>  $orders
-     */
-    protected function assignDeliveryCompanies($orders): void
+    public function releaseOrder(Order $order): void
     {
-        $assignment = app(DeliveryAssignment::class);
-
-        foreach ($orders as $order) {
-            $assignment->dispatch($order);
+        if ($order->awaitsPayment() || $order->isTerminal()) {
+            return;
+        }
+        $this->notifyAboutOrders(collect([$order]));
+        if (! $order->isPickup()) {
+            app(DeliveryAssignment::class)->dispatch($order);
         }
     }
 

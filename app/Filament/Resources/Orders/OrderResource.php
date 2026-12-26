@@ -17,6 +17,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -24,6 +25,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
 
 class OrderResource extends Resource
 {
@@ -70,7 +72,12 @@ class OrderResource extends Resource
                     ->options(Order::statusLabels())
                     ->required(),
 
-                Select::make('delivery_company_id')
+                TextEntry::make('dispatch_log')->label('سجل الإسناد')
+                    ->state(fn (?Order $record) => $record ? DB::table('dispatch_history as h')
+                        ->leftJoin('users as u', 'h.driver_id', '=', 'u.id')->leftJoin('delivery_companies as c', 'h.company_id', '=', 'c.id')
+                        ->where('h.order_id', $record->id)->latest('h.id')->limit(30)->get(['h.created_at', 'u.name as driver', 'c.name as company', 'h.reason'])
+                        ->map(fn ($r) => implode(' · ', array_filter([$r->created_at, $r->company, $r->driver, $r->reason])))->all() : [])->listWithLineBreaks()->columnSpanFull(),
+                Select::make('delivery_company_id')->disabled(fn (?Order $record) => ! $record || $record->isPickup() || $record?->isTerminal() || $record?->status === Order::STATUS_SHIPPED)
                     ->label('شركة التوصيل')
                     ->relationship('deliveryCompany', 'name')
                     ->searchable()
@@ -78,7 +85,7 @@ class OrderResource extends Resource
                     ->live()
                     ->placeholder('بدون شركة'),
 
-                Select::make('delivery_user_id')
+                Select::make('delivery_user_id')->disabled(fn (?Order $record) => ! $record || $record->isPickup() || $record?->isTerminal() || $record?->status === Order::STATUS_SHIPPED)
                     ->label('موظف التوصيل')
                     ->options(fn (Get $get, ?Order $record) => DeliveryProfile::availableDriverOptions($get('delivery_company_id'), $record))
                     ->searchable()

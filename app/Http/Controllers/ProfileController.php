@@ -7,15 +7,15 @@ use App\Models\DeliveryProfile;
 use App\Models\DeliveryZone;
 use App\Models\RoleUpgradeRequest;
 use App\Models\VendorProfile;
-use App\Services\MediaOptimizationService;
 use App\Services\AccountVerificationService;
+use App\Services\MediaOptimizationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Spatie\Permission\Models\Role;
@@ -28,7 +28,7 @@ class ProfileController extends Controller
 
         return view('profile.show', [
             'user' => $user,
-            'ordersCount' => $user->orders()->count(),
+            'ordersCount' => $user->orders()->released()->count(),
             'favoritesCount' => $user->favorites()->count(),
             'regions' => DeliveryZone::query()->regions()->with('children')->get(),
             'companies' => DeliveryCompany::query()->where('is_active', true)->orderBy('name')->get(),
@@ -141,7 +141,7 @@ class ProfileController extends Controller
             && blank($validated['company_name'] ?? null)
             && blank($validated['company_id'] ?? null)
         ) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'company_name' => 'اسم الشركة مطلوب عند اختيار «مدير شركة».',
             ]);
         }

@@ -8,6 +8,7 @@ use App\Models\SiteSetting;
 use App\Models\User;
 use App\Models\VendorProfile;
 use App\Services\StoryFeedService;
+use App\Support\Money;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class HomeController extends Controller
 
         $featuredProducts = Product::query()
             ->visibleInMarketplace()
-            ->inStock()
+            ->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END')
             ->where('is_featured', true)
             ->with(['vendor.vendorProfile', 'section'])
             ->latest()
@@ -55,7 +56,7 @@ class HomeController extends Controller
             ->map(function (VendorProfile $store) {
                 $base = Product::query()
                     ->visibleInMarketplace()
-                    ->inStock()
+                    ->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END')
                     ->where('user_id', $store->user_id);
 
                 // منتجات اختارها البائع كمميزة، وإن لم يختر شيئًا نعرض أحدث منتجاته
@@ -87,13 +88,13 @@ class HomeController extends Controller
     public function search(Request $request): View
     {
         $term = trim((string) $request->input('q', ''));
-        $likeTerm = '%' . $term . '%';
+        $likeTerm = '%'.$term.'%';
         $categoryFilter = $request->input('category');
         $sort = $request->input('sort', 'latest');
 
         $productsQuery = Product::query()
             ->visibleInMarketplace()
-            ->inStock()
+            ->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END')
             ->with(['vendor.vendorProfile', 'section'])
             ->when($term !== '', function ($q) use ($likeTerm) {
                 $q->where(function ($sub) use ($likeTerm) {
@@ -145,11 +146,11 @@ class HomeController extends Controller
             return response()->json(['products' => [], 'stores' => []]);
         }
 
-        $likeTerm = '%' . $term . '%';
+        $likeTerm = '%'.$term.'%';
 
         $products = Product::query()
             ->visibleInMarketplace()
-            ->inStock()
+            ->orderByRaw('CASE WHEN products.stock > 0 THEN 0 ELSE 1 END')
             ->with(['vendor.vendorProfile'])
             ->where(function ($q) use ($likeTerm) {
                 $q->where('name', 'like', $likeTerm)
@@ -160,7 +161,7 @@ class HomeController extends Controller
             ->map(fn ($p) => [
                 'id' => $p->id,
                 'name' => $p->name,
-                'price' => \App\Support\Money::format($p->selling_price),
+                'price' => Money::format($p->selling_price),
                 'store' => $p->vendor?->vendorProfile?->store_name,
                 'thumbnail' => $p->thumbnail ? Storage::disk('public')->url($p->thumbnail) : null,
                 'url' => $p->vendor?->vendorProfile ? route('stores.show', $p->vendor->vendorProfile) : route('home'),

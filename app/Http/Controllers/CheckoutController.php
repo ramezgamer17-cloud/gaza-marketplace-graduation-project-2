@@ -18,8 +18,7 @@ class CheckoutController extends Controller
         private readonly CartService $cart,
         private readonly CheckoutService $checkout,
         private readonly DeliveryFeeCalculator $fees,
-    ) {
-    }
+    ) {}
 
     public function index(Request $request): View|RedirectResponse
     {
@@ -69,12 +68,12 @@ class CheckoutController extends Controller
     public function fees(Request $request): JsonResponse
     {
         $request->validate([
-            'zone_id' => ['required', 'exists:delivery_zones,id'],
+            'fulfilment' => 'sometimes|in:delivery,pickup,express', 'zone_id' => ['required_unless:fulfilment,pickup', 'nullable', 'exists:delivery_zones,id'],
         ]);
 
         $cart = $this->cart->forUser(auth()->user())->fresh();
         $groups = $cart->vendorGroups();
-        $fees = $this->fees->feesForGroups($groups, (int) $request->input('zone_id'));
+        $fees = $this->fees->quote($groups, $request->integer('zone_id'), $request->input('fulfilment', 'delivery'));
 
         $rows = $groups->map(function ($group) use ($fees) {
             $fee = $fees[$group->vendor->id] ?? null;
@@ -102,8 +101,10 @@ class CheckoutController extends Controller
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:120'],
             'customer_phone' => ['required', 'regex:/^05\d{8}$/'],
-            'delivery_zone_id' => ['required', 'exists:delivery_zones,id'],
-            'shipping_address' => ['required', 'string', 'max:255'],
+            'fulfilment' => 'sometimes|in:delivery,pickup,express',
+            'approved_fee' => 'nullable|numeric|min:0',
+            'delivery_zone_id' => ['exclude_if:fulfilment,pickup', 'required', 'exists:delivery_zones,id'],
+            'shipping_address' => ['exclude_if:fulfilment,pickup', 'required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['required', 'in:jawwal_pay,cash_on_delivery'],
         ], [
@@ -116,6 +117,10 @@ class CheckoutController extends Controller
             'notes' => 'الملاحظات',
             'payment_method' => 'طريقة الدفع',
         ]);
+
+        if ($validated['payment_method'] === 'jawwal_pay' && ! app()->environment('local', 'testing')) {
+            return back()->withInput()->withErrors(['payment_method' => 'جوال بي غير متاح حالياً. اختر الدفع عند الاستلام.']);
+        }
 
         $cart = $this->cart->forUser(auth()->user())->fresh();
 
@@ -133,7 +138,7 @@ class CheckoutController extends Controller
         if ($firstUnpaid) {
             return redirect()
                 ->route('payment.show', $firstUnpaid)
-                ->with('status', 'تم إنشاء '.$orders->count().' فاتورة. أكمل الدفع الآن.');
+                ->with('status', 'تم إنشاء '.$orders->count().' فاتورة بانتظار الدفع. سيُرسل الطلب للمتجر بعد تأكيد الدفع.');
         }
 
         return redirect()

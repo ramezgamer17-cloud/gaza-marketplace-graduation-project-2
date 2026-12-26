@@ -3,12 +3,28 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\VendorProfile;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class FavoriteController extends Controller
 {
+    public function watch(Product $product): RedirectResponse
+    {
+        DB::transaction(function () use ($product) {
+            $item = Product::visibleInMarketplace()->lockForUpdate()->findOrFail($product->id);
+            if ($item->stock > 0) {
+                return;
+            }
+            DB::table('stock_watches')->insertOrIgnore(['product_id' => $product->id, 'user_id' => auth()->id()]);
+        });
+
+        return back()->with('status', $product->fresh()->stock > 0 ? 'المنتج متاح الآن' : 'سنبلغك عند عودة المنتج');
+    }
+
     public function index(): View
     {
         $products = Product::query()
@@ -18,7 +34,7 @@ class FavoriteController extends Controller
             ->latest()
             ->paginate(12);
 
-        $stores = \App\Models\VendorProfile::query()
+        $stores = VendorProfile::query()
             ->active()
             ->whereHas('favorites', fn ($query) => $query->where('user_id', auth()->id()))
             ->with(['user' => fn ($query) => $query->withCount('products')])
@@ -27,7 +43,7 @@ class FavoriteController extends Controller
         return view('favorites.index', compact('products', 'stores'));
     }
 
-    public function toggle(Request $request, Product $product): RedirectResponse|\Illuminate\Http\JsonResponse
+    public function toggle(Request $request, Product $product): RedirectResponse|JsonResponse
     {
         $user = auth()->user();
 

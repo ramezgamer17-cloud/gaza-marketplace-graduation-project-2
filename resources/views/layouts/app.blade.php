@@ -276,6 +276,18 @@
                 </a>
 
                 @auth
+                    @php
+                        $pendingBills = auth()->user()->orders()->awaitingPayment()->count();
+                    @endphp
+                    <a href="{{ route('orders.bills') }}" data-bills-url="{{ route('orders.bills.count') }}"
+                       class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"/>
+                        </svg>
+                        <span class="flex-1">فواتيري</span>
+                        <b data-bills-badge @if(!$pendingBills) hidden @endif class="rounded-full bg-red-700 px-2 py-0.5 text-xs text-white"
+                           aria-live="polite" aria-label="{{ $pendingBills }} فاتورة بانتظار الدفع">{{ $pendingBills > 99 ? '99+' : $pendingBills }}</b>
+                    </a>
                     <a href="{{ route('orders.index') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
                         <span class="text-base">🧾</span> طلباتي
                     </a>

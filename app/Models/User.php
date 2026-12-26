@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\DeliveryAssignment;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -22,6 +24,15 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
 
     protected static function booted(): void
     {
+        static::updated(function (User $user) {
+            if ($user->wasChanged('phone')) {
+                $user->deliveryProfile()->where('phone_verified', true)->update(['phone_verified' => false, 'availability' => 'verify']);
+
+            }
+            if ($user->wasChanged('is_active') && $user->is_active && $user->deliveryProfile()->exists()) {
+                DB::afterCommit(fn () => app(DeliveryAssignment::class)->retryWaiting());
+            }
+        });
         static::updating(function (User $user) {
             if ($user->isDirty('email')) {
                 $user->email_verified_at = null;
